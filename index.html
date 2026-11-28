@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Πρόωση" />
   <meta name="theme-color" content="#991b1b" />
+  <link rel="manifest" href="manifest.json" />
   <title>ΠΡΟΩΣΗ STEM — Διαχείριση</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23991b1b'/><text x='50' y='73' font-size='68' font-family='Arial,sans-serif' font-weight='bold' fill='white' text-anchor='middle'>Π</text></svg>" />
   <link rel="apple-touch-icon" href="proosi stem_original (1).jpg" />
@@ -47,6 +50,9 @@
           Είσοδος
         </button>
       </form>
+      <button type="button" onclick="triggerPwaInstall()" class="pwa-install-btn hidden w-full py-2.5 rounded-xl border border-red-200 bg-red-50 text-red-800 font-bold text-xs shadow-sm active:scale-95 transition">
+        📲 Εγκατάσταση Εφαρμογής στη Συσκευή
+      </button>
     </div>
   </div>
 
@@ -81,6 +87,9 @@
           </button>
           <button onclick="toggleAppMode()" id="modeToggleBtn" class="hidden bg-white text-red-900 font-bold text-xs px-2.5 py-1.5 rounded-lg shadow-sm active:scale-95 transition">
             Καθηγητής
+          </button>
+          <button onclick="triggerPwaInstall()" title="Εγκατάσταση Εφαρμογής" class="pwa-install-btn hidden bg-amber-400 text-red-950 font-extrabold text-xs px-2.5 py-1.5 rounded-lg shadow-sm active:scale-95 transition">
+            📲 <span class="hidden sm:inline">Εγκατάσταση</span>
           </button>
           <button onclick="handleLogout()" title="Αποσύνδεση" class="bg-red-950/60 text-red-100 text-xs px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             Έξοδος
@@ -5710,6 +5719,43 @@ Please consider the environment before printing this email.`;
       const today = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, `PROOSI_KPIs_${safePeriod}_${today}.xlsx`);
       showToast('Κατέβηκε το αρχείο Excel με τα KPIs!');
+    }
+
+    // --- PWA SERVICE WORKER & INSTALL PROMPT ---
+    let deferredInstallPrompt = null;
+
+    function togglePwaInstallButtons(show) {
+      document.querySelectorAll('.pwa-install-btn').forEach(btn => {
+        btn.classList.toggle('hidden', !show);
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      togglePwaInstallButtons(true);
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      togglePwaInstallButtons(false);
+      showToast('Η εφαρμογή εγκαταστάθηκε επιτυχώς!');
+    });
+
+    async function triggerPwaInstall() {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      const { outcome } = await deferredInstallPrompt.userChoice;
+      if (outcome === 'accepted') {
+        deferredInstallPrompt = null;
+        togglePwaInstallButtons(false);
+      }
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
     }
 
     checkSession();
