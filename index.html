@@ -399,6 +399,8 @@
   <div id="paymentModal" class="hidden fixed inset-0 bg-black/50 z-30 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3.5 shadow-xl my-auto">
       <h2 id="pmTitle" class="font-bold text-lg text-slate-900">Καταχώριση Κίνησης</h2>
+      <input type="hidden" id="pmEditId" />
+      <input type="hidden" id="pmExistingReceiptUrl" />
       <input type="hidden" id="pmType" />
 
       <div id="pmStudentWrap" class="hidden">
@@ -436,8 +438,9 @@
           </select>
         </div>
         <div id="pmCreditPreview" class="text-xs text-emerald-700 font-semibold leading-relaxed"></div>
-        <div id="pmReceiptFileWrap" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1">
+        <div id="pmReceiptFileWrap" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
           <label class="text-xs font-semibold text-slate-700 block">Επισύναψη Απόδειξης (PDF / Εικόνα) *</label>
+          <div id="pmExistingReceiptInfo" class="hidden text-[11px] bg-blue-50 border border-blue-200 text-blue-800 rounded-lg px-2.5 py-1.5"></div>
           <input id="pmReceiptFile" type="file" accept=".pdf,image/*" class="w-full text-xs text-slate-600 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-red-50 file:text-red-800" />
           <p class="text-[10px] text-slate-400">Αποθηκεύεται στο αρχείο και μπορείς να τη στείλεις με 1 κλικ στον φοιτητή.</p>
         </div>
@@ -2488,11 +2491,17 @@
               : '';
 
             const receiptLinks = (p.type === 'STUDENT_PAYMENT' && p.receipt_url)
-              ? `<div class="flex items-center gap-2 mt-1">
+              ? `<div class="flex items-center gap-2 mt-1 flex-wrap">
                    <a href="${p.receipt_url}" target="_blank" class="text-[11px] font-bold text-blue-700 underline">📎 Προβολή Απόδειξης</a>
                    ${p.students?.email ? `<button onclick="emailStudentReceipt('${p.id}')" class="text-[11px] font-bold text-emerald-700 underline">✉️ Αποστολή στο email</button>` : ''}
                  </div>`
-              : '';
+              : (p.type === 'STUDENT_PAYMENT'
+                  ? `<div class="mt-1">
+                       <button onclick="openEditPaymentModal('${p.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
+                         + 📎 Προσθήκη Απόδειξης
+                       </button>
+                     </div>`
+                  : '');
 
             return `
               <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-center gap-2">
@@ -2506,9 +2515,12 @@
                   ${subNote ? `<p class="text-xs text-slate-500">${subNote}</p>` : ''}
                   ${receiptLinks}
                 </div>
-                <div class="text-right shrink-0 space-y-1">
-                  <div class="font-extrabold text-sm ${isIncome ? 'text-emerald-600' : 'text-red-700'}">
-                    ${isIncome ? '+' : '-'}${p.amount}€
+                <div class="text-right shrink-0 space-y-1 flex flex-col items-end">
+                  <div class="flex items-center gap-2">
+                    <div class="font-extrabold text-sm ${isIncome ? 'text-emerald-600' : 'text-red-700'}">
+                      ${isIncome ? '+' : '-'}${p.amount}€
+                    </div>
+                    <button onclick="openEditPaymentModal('${p.id}')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία κίνησης">✏️</button>
                   </div>
                   ${p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : ''}
                 </div>
@@ -5188,6 +5200,10 @@ Please consider the environment before printing this email.`;
     }
 
     function openPaymentModal(type, entityId = '', defaultAmount = '') {
+      document.getElementById('pmEditId').value = '';
+      document.getElementById('pmExistingReceiptUrl').value = '';
+      const exRecEl = document.getElementById('pmExistingReceiptInfo');
+      if (exRecEl) { exRecEl.innerHTML = ''; exRecEl.classList.add('hidden'); }
       document.getElementById('pmType').value = type;
       const todayStr = new Date().toISOString().split('T')[0];
       document.getElementById('pmDate').value = todayStr;
@@ -5253,7 +5269,74 @@ Please consider the environment before printing this email.`;
       }
     }
 
+    function openEditPaymentModal(paymentId) {
+      const p = payments.find(x => x.id === paymentId);
+      if (!p) return;
+
+      document.getElementById('pmEditId').value = p.id;
+      document.getElementById('pmType').value = p.type;
+      document.getElementById('pmExistingReceiptUrl').value = p.receipt_url || '';
+      document.getElementById('pmDate').value = p.payment_date || new Date().toISOString().split('T')[0];
+      document.getElementById('pmAmount').value = p.amount || '';
+      document.getElementById('pmHasInvoice').checked = Boolean(p.has_invoice);
+
+      const fileInp = document.getElementById('pmReceiptFile');
+      if (fileInp) fileInp.value = '';
+
+      const sems = getAvailableSemesters();
+      const pSem = getRecordSemester(p);
+      if (!sems.includes(pSem)) sems.unshift(pSem);
+      document.getElementById('pmSemester').innerHTML = sems.map(s => `<option value="${s}" ${s === pSem ? 'selected' : ''}>${s}</option>`).join('');
+
+      const isStudent = p.type === 'STUDENT_PAYMENT';
+      const isTutor = p.type === 'TUTOR_PAYOUT';
+      const isExpense = p.type === 'EXPENSE';
+
+      document.getElementById('pmStudentWrap').classList.toggle('hidden', !isStudent);
+      document.getElementById('pmReceiptWrap').classList.toggle('hidden', !isStudent);
+      document.getElementById('pmTutorWrap').classList.toggle('hidden', !isTutor);
+      document.getElementById('pmExpCatWrap').classList.toggle('hidden', !isExpense);
+
+      if (isExpense) {
+        const catSelect = document.getElementById('pmExpCategory');
+        const activeCats = expenseCategories.filter(c => c.is_active !== false);
+        const curCat = getPaymentExpenseCategory(p);
+        const catList = activeCats.some(c => c.name === curCat) ? activeCats : [...activeCats, { name: curCat }];
+        catSelect.innerHTML = catList.map(c => `<option value="${c.name}" ${c.name === curCat ? 'selected' : ''}>${c.name}</option>`).join('');
+        let cleanNote = p.notes || '';
+        if (cleanNote.startsWith(curCat + ' — ')) cleanNote = cleanNote.slice((curCat + ' — ').length);
+        else if (cleanNote === curCat) cleanNote = '';
+        document.getElementById('pmNotes').value = cleanNote;
+      } else {
+        document.getElementById('pmNotes').value = p.notes || '';
+      }
+
+      const exRecEl = document.getElementById('pmExistingReceiptInfo');
+      if (isStudent) {
+        document.getElementById('pmTitle').textContent = 'Επεξεργασία Είσπραξης / Απόδειξης';
+        document.getElementById('pmStudentSelect').innerHTML = students.map(s => `<option value="${s.id}" ${s.id === p.student_id ? 'selected' : ''}>${s.last_name} ${s.first_name}</option>`).join('');
+        document.getElementById('pmReceipt').value = p.receipt_type || 'ΜΕ ΑΠΟΔΕΙΞΗ';
+        if (p.receipt_url && exRecEl) {
+          exRecEl.innerHTML = `✓ Υπάρχει ήδη αρχείο: <a href="${p.receipt_url}" target="_blank" class="underline font-bold">Προβολή Απόδειξης</a> <span class="text-[10px] text-slate-500">(επίλεξε νέο αρχείο για αντικατάσταση)</span>`;
+          exRecEl.classList.remove('hidden');
+        } else if (exRecEl) {
+          exRecEl.innerHTML = '';
+          exRecEl.classList.add('hidden');
+        }
+        updateCreditPreview();
+      } else if (isTutor) {
+        document.getElementById('pmTitle').textContent = 'Επεξεργασία Πληρωμής Καθηγητή';
+        document.getElementById('pmTutorSelect').innerHTML = tutors.map(t => `<option value="${t.id}" ${t.id === p.tutor_id ? 'selected' : ''}>${t.short_name}</option>`).join('');
+      } else {
+        document.getElementById('pmTitle').textContent = 'Επεξεργασία Εξόδου';
+      }
+
+      document.getElementById('paymentModal').classList.remove('hidden');
+    }
+
     async function savePayment() {
+      const editId = document.getElementById('pmEditId').value;
+      const existingPayment = editId ? payments.find(x => x.id === editId) : null;
       const type = document.getElementById('pmType').value;
       const amount = Number(document.getElementById('pmAmount').value);
       if (!amount || amount <= 0) { alert('Βάλε έγκυρο ποσό.'); return; }
@@ -5264,8 +5347,11 @@ Please consider the environment before printing this email.`;
       const studentId = type === 'STUDENT_PAYMENT' ? document.getElementById('pmStudentSelect').value : null;
       const fileInp = document.getElementById('pmReceiptFile');
       const receiptFile = (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' && fileInp && fileInp.files[0]) ? fileInp.files[0] : null;
+      let receiptUrl = (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ')
+        ? (document.getElementById('pmExistingReceiptUrl').value || null)
+        : null;
 
-      if (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' && !receiptFile) {
+      if (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' && !receiptFile && !receiptUrl) {
         if (!confirm('Δεν έχεις επισυνάψει αρχείο απόδειξης. Θέλεις να συνεχίσεις χωρίς επισύναψη;')) return;
       }
 
@@ -5273,7 +5359,6 @@ Please consider the environment before printing this email.`;
       btn.textContent = 'Αποθήκευση...';
       btn.disabled = true;
 
-      let receiptUrl = null;
       if (receiptFile) {
         const ext = receiptFile.name.split('.').pop();
         const path = `${payDate}_${Date.now()}.${ext}`;
@@ -5288,9 +5373,16 @@ Please consider the environment before printing this email.`;
         receiptUrl = pubData.publicUrl;
       }
 
-      const credited = type === 'STUDENT_PAYMENT'
-        ? calcCreditedBreakdown(studentId, amount, rec).credited
-        : amount;
+      let credited = amount;
+      if (type === 'STUDENT_PAYMENT') {
+        if (rec === 'ΜΕ ΑΠΟΔΕΙΞΗ') {
+          credited = +amount.toFixed(2);
+        } else if (existingPayment && Number(existingPayment.amount) === amount && existingPayment.receipt_type === rec && existingPayment.student_id === studentId) {
+          credited = Number(existingPayment.credited_amount || amount);
+        } else {
+          credited = calcCreditedBreakdown(studentId, amount, rec).credited;
+        }
+      }
 
       const expCat = type === 'EXPENSE' ? (document.getElementById('pmExpCategory')?.value || 'ΛΟΙΠΑ') : null;
       const hasInvoice = type === 'EXPENSE' ? Boolean(document.getElementById('pmHasInvoice')?.checked) : false;
@@ -5314,13 +5406,16 @@ Please consider the environment before printing this email.`;
         notes: finalNote
       };
 
-      const { error } = await db.from('payments').insert(payload);
+      const { error } = editId
+        ? await db.from('payments').update(payload).eq('id', editId)
+        : await db.from('payments').insert(payload);
+
       btn.textContent = 'Αποθήκευση';
       btn.disabled = false;
       if (error) { alert('Σφάλμα: ' + error.message); return; }
 
       closeModal('paymentModal');
-      showToast('Η οικονομική κίνηση καταχωρήθηκε!');
+      showToast(editId ? 'Η κίνηση ενημερώθηκε!' : 'Η οικονομική κίνηση καταχωρήθηκε!');
       await loadAllData();
       render();
     }
