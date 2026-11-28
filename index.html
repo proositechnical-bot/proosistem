@@ -3130,7 +3130,7 @@
             const cleanDetails = hasEmailMeta ? n.details.split('\n__EMAIL_JSON__:')[0] : (n.details || '');
             const emailActions = hasEmailMeta ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
-                <button onclick="openNotifStartEmail('${n.id}')" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Αποστολή Email Έναρξης (CC Καθηγητή)</button>
+                <button onclick="createNotifStartGmailDraft('${n.id}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Πρόχειρο στο Gmail (CC Καθηγητή)</button>
                 <button onclick="copyNotifStartEmail('${n.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-200">📋 Αντιγραφή Κειμένου</button>
               </div>` : '';
             return `
@@ -3978,7 +3978,11 @@ Please consider the environment before printing this email.`;
 
     function buildStartEmailPayload(targetReqs, mode, startDate, startTime, teamsLink, tutorEmail) {
       const first = targetReqs[0] || {};
-      const firstNames = targetReqs.map(r => r.students?.first_name || r.students?.last_name || '').filter(Boolean);
+      const formatNice = (s) => {
+        const t = String(s || '').trim();
+        return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase() : '';
+      };
+      const firstNames = targetReqs.map(r => formatNice(r.students?.first_name || r.students?.last_name || '')).filter(Boolean);
       const greetingName = firstNames.length > 1 ? firstNames.join(', ') : (firstNames[0] || 'Καλησπέρα');
       const course = first.course_title_snapshot || 'Μάθημα';
       const dtText = formatGreekDate(startDate);
@@ -3991,24 +3995,74 @@ Please consider the environment before printing this email.`;
         `Τιμές και όροι υπηρεσιών μας στο συνημμένο.\n` +
         `Στη διάθεση σου για οποιαδήποτε διευκρίνιση.\n\n` +
         `Καλό Μάθημα!!! 🤓\n\n` +
-        `--\nΜε εκτίμηση,\nΗ Ομάδα της ΠΡΟΩΣΗ STEM\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
+        `--\nΜε εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
 
       return {
         to: toEmails,
         cc: tutorEmail || '',
         subject: `${course} - Έναρξη Μαθήματος`,
+        greetingName,
+        course,
+        typeLabel,
+        dtText,
+        startTime: startTime || '',
+        teamsLink: teamsLink || '',
         body
       };
     }
 
-    function openNotifStartEmail(notifId) {
+    async function createNotifStartGmailDraft(notifId, btnEl = null) {
       const n = dbNotifications.find(x => x.id === notifId);
       if (!n || !n.details || !n.details.includes('__EMAIL_JSON__:')) return;
+      let meta;
       try {
-        const meta = JSON.parse(n.details.split('__EMAIL_JSON__:')[1]);
-        const ccPart = meta.cc ? `&cc=${encodeURIComponent(meta.cc)}` : '';
-        window.open(`mailto:${meta.to || ''}?subject=${encodeURIComponent(meta.subject || '')}${ccPart}&body=${encodeURIComponent(meta.body || '')}`, '_blank');
-      } catch (e) { alert('Σφάλμα ανάγνωσης στοιχείων email.'); }
+        meta = JSON.parse(n.details.split('__EMAIL_JSON__:')[1]);
+      } catch (e) {
+        alert('Σφάλμα ανάγνωσης στοιχείων email.');
+        return;
+      }
+
+      if (!meta.to) {
+        alert('Δεν υπάρχει καταχωρημένο email φοιτητή για αυτό το μάθημα.');
+        return;
+      }
+
+      const prevText = btnEl ? btnEl.textContent : '';
+      if (btnEl) {
+        btnEl.textContent = '⏳ Δημιουργία προχείρου...';
+        btnEl.disabled = true;
+      }
+
+      try {
+        const { data, error } = await db.functions.invoke('create-receipt-draft', {
+          body: {
+            draftType: 'start_lesson',
+            to: meta.to,
+            cc: meta.cc || '',
+            subject: meta.subject || 'Έναρξη Μαθήματος',
+            greetingName: meta.greetingName || '',
+            course: meta.course || '',
+            typeLabel: meta.typeLabel || 'Ιδιαίτερο',
+            dtText: meta.dtText || '',
+            startTime: meta.startTime || '',
+            teamsLink: meta.teamsLink || '',
+            fallbackBody: meta.body || '',
+            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf'
+          }
+        });
+
+        if (error || data?.error) {
+          throw new Error(error?.message || data?.error || 'Άγνωστο σφάλμα');
+        }
+        showToast('✓ Το email έναρξης (με συνημμένη την Τιμολογιακή Πολιτική) αποθηκεύτηκε στα Πρόχειρα του Gmail!');
+      } catch (err) {
+        alert('Σφάλμα δημιουργίας προχείρου στο Gmail:\n' + err.message);
+      } finally {
+        if (btnEl) {
+          btnEl.textContent = prevText || '✉️ Πρόχειρο στο Gmail (CC Καθηγητή)';
+          btnEl.disabled = false;
+        }
+      }
     }
 
     function copyNotifStartEmail(notifId) {
