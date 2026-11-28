@@ -2493,9 +2493,9 @@
             const receiptLinks = (p.type === 'STUDENT_PAYMENT' && p.receipt_url)
               ? `<div class="flex items-center gap-2 mt-1 flex-wrap">
                    <a href="${p.receipt_url}" target="_blank" class="text-[11px] font-bold text-blue-700 underline">📎 Προβολή Απόδειξης</a>
-                   ${p.students?.email ? `<button onclick="emailStudentReceipt('${p.id}')" class="text-[11px] font-bold text-emerald-700 underline">✉️ Αποστολή στο email</button>` : ''}
+                   ${p.students?.email ? `<button onclick="emailStudentReceipt('${p.id}', this)" class="text-[11px] font-bold text-emerald-700 underline">✉️ Πρόχειρο στο Gmail</button>` : ''}
                  </div>`
-              : (p.type === 'STUDENT_PAYMENT'
+              : (p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΜΕ ΑΠΟΔΕΙΞΗ'
                   ? `<div class="mt-1">
                        <button onclick="openEditPaymentModal('${p.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
                          + 📎 Προσθήκη Απόδειξης
@@ -5428,15 +5428,51 @@ Please consider the environment before printing this email.`;
       render();
     }
 
-    function emailStudentReceipt(paymentId) {
+    async function emailStudentReceipt(paymentId, btnEl = null) {
       const p = payments.find(x => x.id === paymentId);
-      if (!p || !p.students?.email) return;
-      const name = p.students.first_name || p.students.last_name || '';
-      const subject = encodeURIComponent(`Απόδειξη Πληρωμής (${p.payment_date}) — ΠΡΟΩΣΗ STEM`);
-      const body = encodeURIComponent(
-        `Καλησπέρα ${name},\n\nΣου αποστέλλουμε την απόδειξη για την πληρωμή ποσού ${p.amount}€ (${p.payment_date}):\n${p.receipt_url}\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση.\n\nΜε εκτίμηση,\nΗ Ομάδα της ΠΡΟΩΣΗ STEM`
-      );
-      window.open(`mailto:${p.students.email}?subject=${subject}&body=${body}`, '_blank');
+      if (!p || !p.students?.email) {
+        alert('Δεν υπάρχει καταχωρημένο email για αυτόν τον φοιτητή.');
+        return;
+      }
+      if (!p.receipt_url) {
+        alert('Δεν έχει επισυναφθεί αρχείο απόδειξης.');
+        return;
+      }
+
+      const rawFirst = (p.students.first_name || p.students.last_name || '').trim();
+      const niceName = rawFirst
+        ? rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1).toLowerCase()
+        : 'Καλησπέρα';
+
+      const prevText = btnEl ? btnEl.textContent : '';
+      if (btnEl) {
+        btnEl.textContent = '⏳ Δημιουργία...';
+        btnEl.disabled = true;
+      }
+
+      try {
+        const { data, error } = await db.functions.invoke('create-receipt-draft', {
+          body: {
+            to: p.students.email.trim(),
+            studentName: niceName,
+            paymentDate: p.payment_date || '',
+            amount: p.amount,
+            receiptUrl: p.receipt_url
+          }
+        });
+
+        if (error || data?.error) {
+          throw new Error(error?.message || data?.error || 'Άγνωστο σφάλμα');
+        }
+        showToast('✓ Το email με συνημμένη την απόδειξη αποθηκεύτηκε στα Πρόχειρα του Gmail!');
+      } catch (err) {
+        alert('Σφάλμα δημιουργίας προχείρου στο Gmail:\n' + err.message + '\n\nΒεβαιώσου ότι έχεις ανεβάσει το Edge Function (create-receipt-draft) και τα Gmail Secrets στο Supabase.');
+      } finally {
+        if (btnEl) {
+          btnEl.textContent = prevText || '✉️ Πρόχειρο στο Gmail';
+          btnEl.disabled = false;
+        }
+      }
     }
 
     // --- ΕΞΑΓΩΓΗ EXCEL & BACKUP ---
