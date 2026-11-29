@@ -2276,12 +2276,12 @@
                   </div>
                   <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
                     <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-                      <p class="text-[10px] font-semibold text-slate-500">Αναμενόμενες Συνολ. Ώρες</p>
+                      <p class="text-[10px] font-semibold text-slate-500">Προβλεπόμενες Συνολ. Ώρες Εξαμήνου</p>
                       <p class="text-base font-extrabold text-slate-900 mt-0.5">${tStatsLogs.expectedTotalHrs} ώρ.</p>
                       <p class="text-[10px] text-slate-500">Έγιναν: ${tStatsLogs.doneTeachingHrs} • Υπόλ.: +${tStatsLogs.remTeachingHrs} ώρ.</p>
                     </div>
                     <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-2.5">
-                      <p class="text-[10px] font-semibold text-emerald-800">Αναμενόμενα Κέρδη Περιόδου</p>
+                      <p class="text-[10px] font-semibold text-emerald-800">Προβλεπόμενο Κέρδος Εξαμήνου</p>
                       <p class="text-base font-extrabold text-emerald-700 mt-0.5">${tStatsLogs.expectedTotalEarned} €</p>
                       <p class="text-[10px] text-emerald-700/80">Έως τώρα: ${tStatsLogs.doneEarned}€ • Υπόλ.: +${tStatsLogs.remExpectedEarned}€</p>
                     </div>
@@ -4757,6 +4757,63 @@ Please consider the environment before printing this email.`;
 
     function onNrDeptChange() {
       filterNrCourses();
+      refreshAllExtraCourseDropdowns();
+    }
+
+    function filterExtraRowCourses(rowId) {
+      const row = document.getElementById(rowId);
+      if (!row) return;
+      const inst = document.getElementById('nrInstSelect')?.value || '';
+      const dept = document.getElementById('nrDeptSelect')?.value || '';
+      const q = (row.querySelector('.ec-course-search')?.value || '').trim().toLowerCase();
+      const sel = row.querySelector('.ec-course-select');
+      if (!sel) return;
+      const prevVal = sel.value;
+
+      const matches = schoolCourses.filter(c => {
+        if (inst && c.institution !== inst) return false;
+        if (dept && dept !== 'ΑΛΛΟ' && c.department !== dept) return false;
+        if (q && !c.course_title.toLowerCase().includes(q)) return false;
+        return true;
+      }).slice(0, 120);
+
+      sel.innerHTML = `<option value="">— Επίλεξε μάθημα από τη λίστα (${matches.length}) —</option>` +
+        matches.map(c => `<option value="${c.id}" ${c.id === prevVal ? 'selected' : ''}>${c.course_title}${c.primary_tutor ? ' [' + c.primary_tutor + ']' : ''}</option>`).join('');
+    }
+
+    function refreshAllExtraCourseDropdowns() {
+      document.querySelectorAll('#nrExtraCoursesList .nr-extra-course').forEach(row => {
+        if (row.id) filterExtraRowCourses(row.id);
+      });
+    }
+
+    function onExtraCourseSelected(rowId) {
+      const row = document.getElementById(rowId);
+      if (!row) return;
+      const cid = row.querySelector('.ec-course-select')?.value;
+      const c = schoolCourses.find(x => x.id === cid);
+      const hint = row.querySelector('.ec-tutor-hint');
+      if (!c) {
+        if (hint) hint.classList.add('hidden');
+        return;
+      }
+      const titleInput = row.querySelector('.ec-title');
+      if (titleInput) titleInput.value = c.course_title;
+
+      const tutorSel = row.querySelector('.ec-tutor');
+      if (c.primary_tutor) {
+        const matchedTutor = tutors.find(t => t.short_name.toUpperCase() === c.primary_tutor.toUpperCase());
+        if (matchedTutor && tutorSel) {
+          tutorSel.value = matchedTutor.id;
+        }
+        if (hint) {
+          hint.innerHTML = `💡 Πρόταση: <strong>${c.primary_tutor}</strong>${c.backup_tutor ? ` • Εφεδρικός: <strong>${c.backup_tutor}</strong>` : ''}`;
+          hint.classList.remove('hidden');
+        }
+      } else if (hint) {
+        hint.innerHTML = `⚠️ Χωρίς αρμόδιο καθηγητή στη λίστα.${c.backup_tutor ? ` (Εφεδρικός: ${c.backup_tutor})` : ''}`;
+        hint.classList.remove('hidden');
+      }
     }
 
     function filterNrCourses() {
@@ -5089,7 +5146,12 @@ Please consider the environment before printing this email.`;
           <span class="text-xs font-bold text-red-800">Επιπλέον Μάθημα</span>
           <button type="button" onclick="document.getElementById('${rowId}').remove()" class="text-xs font-bold text-rose-700 hover:underline">✕ Αφαίρεση</button>
         </div>
-        <input type="text" class="ec-title w-full border rounded-lg p-2 text-xs bg-white font-medium" placeholder="Τίτλος Μαθήματος *" />
+        <div class="space-y-1">
+          <input type="text" oninput="filterExtraRowCourses('${rowId}')" class="ec-course-search w-full border rounded-lg px-2.5 py-1.5 text-xs bg-white" placeholder="🔍 Φίλτρο μαθήματος από την ίδια σχολή/τμήμα..." />
+          <select onchange="onExtraCourseSelected('${rowId}')" class="ec-course-select w-full border rounded-lg p-2 text-xs bg-white"></select>
+        </div>
+        <input type="text" class="ec-title w-full border rounded-lg p-2 text-xs bg-white font-medium" placeholder="Τίτλος Μαθήματος * (ή επίλεξε από πάνω)" />
+        <div class="ec-tutor-hint hidden text-[11px] bg-blue-50 text-blue-900 border border-blue-200 rounded-lg px-2.5 py-1 font-medium"></div>
         <div class="grid grid-cols-2 gap-2">
           <select class="ec-tutor border rounded-lg p-2 text-xs bg-white">
             <option value="">— Καθηγητής —</option>
@@ -5105,6 +5167,7 @@ Please consider the environment before printing this email.`;
         <input type="text" class="ec-comments w-full border rounded-lg p-2 text-xs bg-white" placeholder="Σχόλια για το μάθημα..." />
       `;
       list.appendChild(div);
+      filterExtraRowCourses(rowId);
     }
 
     async function saveNewRequest() {
