@@ -2423,6 +2423,7 @@
                     ${(r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') ? `<button onclick="createRequestStartGmailDraft('${r.id}', this)" class="px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-[10px] font-bold text-red-800 hover:bg-red-100" title="Πρόχειρο Email Έναρξης στο Gmail (με Τιμολογιακή Πολιτική)">✉️</button>` : ''}
                     <button onclick="copyRequestRow('${r.id}')" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Αντιγραφή για SMS/Viber">📋</button>
                     <button onclick="openEditRequestModal('${r.id}')" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Επεξεργασία">✏️</button>
+                    <button onclick="deleteRequest('${r.id}')" class="px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-[10px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή αιτήματος">🗑️</button>
                   </div>
                 </td>
                 <td class="px-1.5 py-2 whitespace-nowrap">
@@ -2462,6 +2463,7 @@
                   ${(r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') ? `<button onclick="createRequestStartGmailDraft('${r.id}', this)" class="px-2 py-1 rounded-lg border border-red-200 bg-red-50 text-[10px] font-bold text-red-800 hover:bg-red-100" title="Πρόχειρο Email Έναρξης στο Gmail (με Τιμολογιακή Πολιτική)">✉️</button>` : ''}
                   <button onclick="copyRequestRow('${r.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Αντιγραφή για SMS/Viber">📋</button>
                   <button onclick="openEditRequestModal('${r.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Επεξεργασία">✏️</button>
+                  <button onclick="deleteRequest('${r.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[10px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή αιτήματος">🗑️</button>
                 </td>
               </tr>`;
           }).join('');
@@ -4684,6 +4686,31 @@ Please consider the environment before printing this email.`;
         .eq('id', reqId);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
       showToast('Το μάθημα ακυρώθηκε.');
+      await loadAllData();
+      render();
+    }
+
+    async function deleteRequest(reqId) {
+      if (!isAdminUser) return;
+      const r = requests.find(x => x.id === reqId);
+      if (!r) return;
+      const sName = `${r.students?.last_name || ''} ${r.students?.first_name || ''}`.trim();
+      const reqLogs = logs.filter(l => l.request_id === reqId);
+      const logsWarn = reqLogs.length > 0
+        ? `\n\n⚠️ Προσοχή: Υπάρχουν ${reqLogs.length} καταχωρημένες εγγραφές ωρών για αυτό το αίτημα, οι οποίες θα διαγραφούν επίσης.`
+        : '';
+      if (!confirm(`Είσαι σίγουρος ότι θέλεις να διαγράψεις οριστικά το αίτημα #${r.request_number || '—'} (${sName} — ${r.course_title_snapshot || ''});${logsWarn}`)) {
+        return;
+      }
+
+      if (reqLogs.length > 0) {
+        const { error: logErr } = await db.from('lesson_logs').delete().eq('request_id', reqId);
+        if (logErr) { alert('Σφάλμα διαγραφής ωρών: ' + logErr.message); return; }
+      }
+
+      const { error } = await db.from('requests').delete().eq('id', reqId);
+      if (error) { alert('Σφάλμα διαγραφής αιτήματος: ' + error.message); return; }
+      showToast('Το αίτημα διαγράφηκε οριστικά.');
       await loadAllData();
       render();
     }
