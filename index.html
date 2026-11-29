@@ -9,8 +9,8 @@
   <meta name="theme-color" content="#991b1b" />
   <link rel="manifest" href="manifest.json" />
   <title>ΠΡΟΩΣΗ STEM — Διαχείριση</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23991b1b'/><text x='50' y='73' font-size='68' font-family='Arial,sans-serif' font-weight='bold' fill='white' text-anchor='middle'>Π</text></svg>" />
-  <link rel="apple-touch-icon" href="proosi stem_original (1).jpg" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
@@ -174,9 +174,15 @@
 
       <div id="hoursEarningPreview" class="text-xs bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-600 font-medium space-y-0.5"></div>
 
-      <div>
-        <label class="text-xs font-semibold text-slate-600">Περιεχόμενο / Σημείωση</label>
-        <input id="mContent" type="text" placeholder="π.χ. Κεφ. 3, ασκήσεις SPSS" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+      <div class="space-y-2.5">
+        <div>
+          <label class="text-xs font-semibold text-slate-600">Σήμερα είδαμε... (Περιεχόμενο)</label>
+          <input id="mContent" type="text" placeholder="π.χ. πίνακες, Κεφ. 3, ασκήσεις SPSS" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-600">Επισυνάπτω... (για το email)</label>
+          <input id="mAttachNote" type="text" placeholder="π.χ. τις σημειώσεις μου, ασκήσεις προς επίλυση" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+        </div>
       </div>
 
       <div class="flex gap-2 pt-2">
@@ -3524,6 +3530,7 @@
       const isGroup = groupMembers.length > 1 || Number(r.package_hours || 0) > 1 || r.lesson_type === 'ΕΛΕΥΘΕΡΟ ΤΜΗΜΑ';
       document.getElementById('mStudentsCount').value = groupMembers.length > 1 ? groupMembers.length : (isGroup ? 2 : 1);
       document.getElementById('mContent').value = '';
+      const mAttEl = document.getElementById('mAttachNote'); if (mAttEl) mAttEl.value = '';
 
       // Unistudents & Promo ορατά μόνο για Admin (κρυφά για καθηγητές)
       const showAdminFlags = isAdminUser && appMode === 'admin';
@@ -3692,12 +3699,14 @@
       await logNotification('LOG_HOURS', `${actorName} κατέγραψε ${hours} ώρ. μαθήματος`, `${targetDesc} (${lessonDate})`);
 
       const wasLmCancel = Boolean(document.getElementById('mLastMinuteCancel')?.checked);
+      const attachNoteTxt = (document.getElementById('mAttachNote')?.value || '').trim();
       const emailCtx = {
         targets,
         primaryReq,
         lessonDate,
         hours,
         contentTxt,
+        attachNoteTxt,
         nextLessonAt: nextNotSet ? null : nextLessonAt
       };
 
@@ -3731,7 +3740,7 @@
     }
 
     function openPostLessonEmailModal(ctx) {
-      const { targets, primaryReq, lessonDate, hours, contentTxt, nextLessonAt } = ctx;
+      const { targets, primaryReq, lessonDate, hours, contentTxt, attachNoteTxt, nextLessonAt } = ctx;
       const toEmails = Array.from(new Set(targets.map(r => r.students?.email).filter(Boolean))).join(',');
       const courseTitle = (primaryReq.course_title_snapshot || 'Μάθημα').trim();
 
@@ -3785,14 +3794,18 @@
       const [yy, mm, dd] = String(lessonDate || '').split('-');
       const dLabel = (dd && mm && yy) ? `${dd}/${mm}/${yy}` : lessonDate;
 
+      const cleanToday = String(contentTxt || '').trim().replace(/^σήμερα\s+είδαμε\s*:?\s*/i, '');
+      const cleanAttach = String(attachNoteTxt || '').trim().replace(/^επισυνάπτω\s*:?\s*/i, '');
+      const todayLine = cleanToday ? `Σήμερα είδαμε ${cleanToday}` : 'Σήμερα είδαμε ...';
+      const attachLine = cleanAttach ? `Επισυνάπτω ${cleanAttach}` : 'Επισυνάπτω ...';
+
       const subject = `${courseTitle} - Σημειώσεις Μαθήματος (${dLabel})`;
       const body =
 `Καλησπέρα
 
-Σήμερα είδαμε: ${contentTxt || '—'}
+${todayLine}
 
-Επισυνάπτω: 1) Σημειώσεις του σημερινού μαθήματος
-            2) Ασκήσεις προς επίλυση
+${attachLine}
 
 ${nextBlock}
 
