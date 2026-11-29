@@ -1915,12 +1915,17 @@
                     <p class="text-xs text-slate-600">${first.course_title_snapshot || ''}</p>
                   </div>
                   <button type="button" onclick="openManageHoursModal('${first.id}', '${gid}')" title="Επεξεργασία / Ακύρωση ωρών" class="text-right shrink-0 hover:bg-red-50 rounded-xl px-2 py-1 transition cursor-pointer">
-                    <div class="text-base font-extrabold text-red-800 underline decoration-dotted underline-offset-2">${pkgHrs > 0 ? `${hrs}/${pkgHrs} ώρ.` : `${hrs} ώρ.`}</div>
-                    <div class="text-[10px] text-slate-500">${expHrs > 0 ? `Στόχος: ${expHrs} ώρ.` : '✏️ Επεξεργασία'}</div>
+                    <div class="text-base font-extrabold text-red-800 underline decoration-dotted underline-offset-2">${pkgHrs > 0 ? `${hrs} / ${pkgHrs} ώρ.` : (expHrs > 0 ? `${hrs} / ${expHrs} ώρ.` : `${hrs} ώρ.`)}</div>
+                    <div class="text-[10px] text-slate-500">${pkgHrs > 0 ? 'Πακέτο ωρών' : (expHrs > 0 ? '(αναμενόμενες ώρες)' : '✏️ Επεξεργασία')}</div>
                   </button>
                 </div>
 
                 <div class="space-y-1">${membersHtml}</div>
+                ${(first.status === 'OK' && pkgHrs <= 0 && expHrs <= 0) ? `
+                  <button type="button" onclick="openScheduleModal('${reqIdsCsv}')" class="w-full text-left flex items-center justify-between gap-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl px-3 py-2 transition">
+                    <span>⚠️ Εκκρεμότητα: Συμπλήρωσε αναμενόμενες ώρες ολοκλήρωσης</span>
+                    <span class="underline shrink-0">Συμπλήρωση →</span>
+                  </button>` : ''}
 
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
                   <div>
@@ -1971,8 +1976,11 @@
                  <div class="text-[11px] font-semibold ${remaining <= 0 ? 'text-red-600' : 'text-emerald-700'}">
                    ${remaining > 0 ? `Υπόλοιπο: ${remaining} ώρ.` : 'Εξαντλήθηκε'}
                  </div>`
-              : `<div class="text-lg font-extrabold text-red-800">${hrs} ώρ.</div>
-                 <div class="text-[10px] text-slate-400">${expHrs > 0 ? `Στόχος: ${expHrs} ώρ.` : 'Σύνολο'}</div>`;
+              : (expHrs > 0
+                  ? `<div class="text-base font-extrabold text-red-800">${hrs} / ${expHrs} ώρ.</div>
+                     <div class="text-[10px] font-semibold text-slate-500">(αναμενόμενες ώρες)</div>`
+                  : `<div class="text-lg font-extrabold text-red-800">${hrs} ώρ.</div>
+                     <div class="text-[10px] text-slate-400">Σύνολο</div>`);
 
             return `
               <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
@@ -1989,6 +1997,12 @@
                   </div>
                   <button type="button" onclick="openManageHoursModal('${r.id}')" title="Επεξεργασία / Ακύρωση ωρών" class="text-right shrink-0 hover:bg-red-50 rounded-xl px-2 py-1 transition cursor-pointer">${hoursBadge}</button>
                 </div>
+
+                ${(r.status === 'OK' && !isPkg && expHrs <= 0) ? `
+                  <button type="button" onclick="openScheduleModal('${r.id}')" class="w-full text-left flex items-center justify-between gap-2 text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 rounded-xl px-3 py-2 transition">
+                    <span>⚠️ Εκκρεμότητα: Συμπλήρωσε αναμενόμενες ώρες ολοκλήρωσης</span>
+                    <span class="underline shrink-0">Συμπλήρωση →</span>
+                  </button>` : ''}
 
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
                   <div>
@@ -2016,7 +2030,19 @@
               </div>`;
           }).join('');
 
-          container.innerHTML = activeFilterBar + groupCards + singleCards;
+          const missingExpSingles = singles.filter(r => r.status === 'OK' && Number(r.package_hours || 0) <= 0 && Number(r.expected_hours || 0) <= 0).length;
+          const missingExpGroups = Object.values(groupsMap).filter(members => {
+            const f = members[0];
+            return f && f.status === 'OK' && Number(f.package_hours || 0) <= 0 && Number(f.expected_hours || 0) <= 0;
+          }).length;
+          const totalMissingExp = missingExpSingles + missingExpGroups;
+          const missingExpBanner = totalMissingExp > 0 ? `
+            <div class="bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl p-3 text-xs font-bold flex items-center gap-2 shadow-sm">
+              <span>⚠️</span>
+              <span>Εκκρεμότητα συμπλήρωσης: <strong>${totalMissingExp}</strong> ${totalMissingExp === 1 ? 'ενεργό μάθημα δεν έχει' : 'ενεργά μαθήματα δεν έχουν'} δηλωμένες Αναμενόμενες Ώρες Ολοκλήρωσης. Πάτα πάνω στην κίτρινη ειδοποίηση κάθε κάρτας για να τις συμπληρώσεις.</span>
+            </div>` : '';
+
+          container.innerHTML = activeFilterBar + missingExpBanner + groupCards + singleCards;
         }
 
         else if (currentTab === 'pending') {
@@ -3001,6 +3027,36 @@
                   <p class="text-[11px] text-indigo-900 font-semibold">Unistudents (15%)</p>
                   <p class="text-lg font-extrabold text-indigo-700 mt-0.5">${kpiData.fin.uniCost} €</p>
                   <p class="text-[10px] text-indigo-700/80">${kpiData.uniRequestsCount} αιτήματα Uni</p>
+                </div>
+              </div>
+
+              <!-- Πρόβλεψη βάσει Αναμενόμενων Ωρών -->
+              <div class="pt-3 mt-2 border-t border-slate-100 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <h4 class="font-extrabold text-xs text-indigo-900 uppercase tracking-wide">📈 Πρόβλεψη Περιόδου (βάσει Αναμενόμενων Ωρών Ολοκλήρωσης)</h4>
+                  ${kpiData.fin.missingExpectedCount > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">⚠️ ${kpiData.fin.missingExpectedCount} ενεργά χωρίς αναμενόμενες ώρες</span>` : ''}
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div class="bg-indigo-50/50 border border-indigo-200 rounded-xl p-3">
+                    <p class="text-[11px] text-indigo-900 font-semibold">Αναμενόμενες Συνολ. Ώρες</p>
+                    <p class="text-lg font-extrabold text-indigo-800 mt-0.5">${kpiData.fin.expectedTotalHours} ώρ.</p>
+                    <p class="text-[10px] text-indigo-700/80">Έγιναν: ${kpiData.fin.totalHours} • Υπολ.: +${kpiData.fin.remExpectedHours} ώρ.</p>
+                  </div>
+                  <div class="bg-sky-50/60 border border-sky-200 rounded-xl p-3">
+                    <p class="text-[11px] text-sky-900 font-semibold">Αναμενόμενος Τζίρος</p>
+                    <p class="text-lg font-extrabold text-sky-800 mt-0.5">${kpiData.fin.expectedTurnover} €</p>
+                    <p class="text-[10px] text-sky-700/80">Τρέχων: ${kpiData.fin.turnover} €</p>
+                  </div>
+                  <div class="bg-rose-50/50 border border-rose-200 rounded-xl p-3">
+                    <p class="text-[11px] text-rose-900 font-semibold">Αναμεν. Κόστος Καθηγητών</p>
+                    <p class="text-lg font-extrabold text-rose-700 mt-0.5">${kpiData.fin.expectedTutorCost} €</p>
+                    <p class="text-[10px] text-rose-700/80">Σύνολο εξόδων: ${kpiData.fin.expectedTotalCost} €</p>
+                  </div>
+                  <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                    <p class="text-[11px] text-emerald-900 font-semibold">Αναμενόμενο Καθαρό Κέρδος</p>
+                    <p class="text-lg font-extrabold ${kpiData.fin.expectedNetResult >= 0 ? 'text-emerald-700' : 'text-red-700'} mt-0.5">${kpiData.fin.expectedNetResult >= 0 ? '+' : ''}${kpiData.fin.expectedNetResult} €</p>
+                    <p class="text-[10px] text-emerald-800">Περιθώριο: ${kpiData.fin.expectedProfitMargin}%</p>
+                  </div>
                 </div>
               </div>
             </div>
@@ -5984,6 +6040,56 @@ Please consider the environment before printing this email.`;
       const revPerHour = totalHours > 0 ? (turnover / totalHours).toFixed(2) : '0.00';
       const costPerHour = totalHours > 0 ? (totalCost / totalHours).toFixed(2) : '0.00';
 
+      // Πρόβλεψη βάσει Αναμενόμενων Ωρών Ολοκλήρωσης (για ενεργά μαθήματα OK)
+      let remExpectedHours = 0;
+      let remExpectedTurnover = 0;
+      let remExpectedTutorCost = 0;
+      let remExpectedUniCost = 0;
+      let missingExpectedCount = 0;
+
+      pReqs.filter(r => r.status === 'OK').forEach(r => {
+        const used = getUsedHoursForRequest(r.id);
+        const pkgHrs = Number(r.package_hours || 0);
+        const expHrs = Number(r.expected_hours || 0);
+        if (pkgHrs <= 0 && expHrs <= 0) {
+          missingExpectedCount += 1;
+        }
+        const targetHrs = pkgHrs > 0 ? Math.max(used, pkgHrs) : (expHrs > 0 ? Math.max(used, expHrs) : used);
+        const remHrs = Math.max(0, +(targetHrs - used).toFixed(2));
+        if (remHrs <= 0) return;
+
+        remExpectedHours = +(remExpectedHours + remHrs).toFixed(2);
+        let addTurn = 0;
+        if (pkgHrs > 0) {
+          const extra = Math.max(0, targetHrs - Math.max(used, pkgHrs));
+          addTurn = +(extra * 25).toFixed(2);
+        } else {
+          const sRate = r.student_hourly_rate != null ? Number(r.student_hourly_rate) : 30;
+          const disc = Math.min(100, Math.max(0, Number(r.special_discount || 0)));
+          addTurn = +(remHrs * sRate * (1 - disc / 100)).toFixed(2);
+        }
+        remExpectedTurnover = +(remExpectedTurnover + addTurn).toFixed(2);
+
+        const grpSize = r.group_id
+          ? Math.max(1, requests.filter(m => m.group_id === r.group_id && m.status === 'OK').length)
+          : 1;
+        const addTutor = +(remHrs * getTutorHourlyForGroup(grpSize)).toFixed(2);
+        remExpectedTutorCost = +(remExpectedTutorCost + addTutor).toFixed(2);
+
+        if (r.is_unistudents) {
+          const effVal = pkgHrs > 0 ? (remHrs * (Number(r.upfront_charge || 0) / pkgHrs)) : addTurn;
+          remExpectedUniCost = +(remExpectedUniCost + effVal * 0.15).toFixed(2);
+        }
+      });
+
+      const expectedTotalHours = +(totalHours + remExpectedHours).toFixed(2);
+      const expectedTurnover = +(turnover + remExpectedTurnover).toFixed(2);
+      const expectedTutorCost = +(tutorCost + remExpectedTutorCost).toFixed(2);
+      const expectedUniCost = +(uniCost + remExpectedUniCost).toFixed(2);
+      const expectedTotalCost = +(opExpenses + expectedTutorCost).toFixed(2);
+      const expectedNetResult = +(expectedTurnover - expectedTotalCost - estTax).toFixed(2);
+      const expectedProfitMargin = expectedTurnover > 0 ? ((expectedNetResult / expectedTurnover) * 100).toFixed(1) : '0.0';
+
       // Expense breakdown by category (including accrued tutor fees)
       const catTotals = {};
       pPays.filter(p => p.type === 'EXPENSE').forEach(p => {
@@ -6004,7 +6110,7 @@ Please consider the environment before printing this email.`;
         tutorTotalReqs, tutorSatisfied, tutorSatRate,
         statusCounts, referrals, byInst, byDept, byDeptSat,
         expenseBreakdown,
-        fin: { turnover, esoda, opExpenses, tutorCost, uniCost, totalHours, estTax, totalCost, netResult, tutorCostPct, opExpPct, profitMargin, revPerHour, costPerHour }
+        fin: { turnover, esoda, opExpenses, tutorCost, uniCost, totalHours, estTax, totalCost, netResult, tutorCostPct, opExpPct, profitMargin, revPerHour, costPerHour, remExpectedHours, expectedTotalHours, expectedTurnover, expectedTutorCost, expectedUniCost, expectedTotalCost, expectedNetResult, expectedProfitMargin, missingExpectedCount }
       };
     }
 
@@ -6081,7 +6187,12 @@ Please consider the environment before printing this email.`;
         { 'Δείκτης': 'Καθαρό Αποτέλεσμα (€)', 'Τιμή': d.fin.netResult },
         { 'Δείκτης': 'Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.profitMargin + '%' },
         { 'Δείκτης': 'Μέσο Έσοδο / Ώρα (€)', 'Τιμή': d.fin.revPerHour },
-        { 'Δείκτης': 'Συνολικό Κόστος / Ώρα (€)', 'Τιμή': d.fin.costPerHour }
+        { 'Δείκτης': 'Συνολικό Κόστος / Ώρα (€)', 'Τιμή': d.fin.costPerHour },
+        { 'Δείκτης': 'Αναμενόμενες Συνολικές Ώρες', 'Τιμή': d.fin.expectedTotalHours },
+        { 'Δείκτης': 'Αναμενόμενος Τζίρος (€)', 'Τιμή': d.fin.expectedTurnover },
+        { 'Δείκτης': 'Αναμενόμενο Κόστος Καθηγητών (€)', 'Τιμή': d.fin.expectedTutorCost },
+        { 'Δείκτης': 'Αναμενόμενο Καθαρό Κέρδος (€)', 'Τιμή': d.fin.expectedNetResult },
+        { 'Δείκτης': 'Αναμενόμενο Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.expectedProfitMargin + '%' }
       ];
 
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheet), 'Οικονομικά KPIs');
