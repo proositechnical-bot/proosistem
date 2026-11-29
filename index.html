@@ -835,6 +835,9 @@
     </div>
   </div>
 
+  <!-- Floating Multi-Select Dropdown για Κατάσταση Αιτημάτων -->
+  <div id="reqStatusDropdownMenu" class="hidden fixed z-50 bg-slate-800 text-white border border-slate-600 rounded-xl shadow-2xl p-2 min-w-[215px] space-y-1 text-xs"></div>
+
   <script>
     const SUPABASE_URL = 'https://bjgmnxvkxyfntxdeqslh.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_suwNR0mKPuLIrvMbiTE5-g_Xuay6v-R';
@@ -866,7 +869,14 @@
 
     let studentFilterTab = 'debt';
     let reqFilterPeriod = 'ALL';
-    let reqFilterStatus = 'ALL';
+    let reqFilterStatuses = [];
+    const REQ_STATUS_OPTIONS = [
+      { value: 'ΕΚΚΡΕΜΕΣ', label: 'ΕΚΚΡΕΜΕΣ (Όλα)', short: 'ΕΚΚΡΕΜΕΣ' },
+      { value: 'PENDING_NO_COMMENT', label: 'ΕΚΚΡΕΜΕΣ (Χωρίς σχόλια)', short: 'Χωρίς σχ.' },
+      { value: 'OK', label: 'OK (Ενεργό)', short: 'OK' },
+      { value: 'ΟΛΟΚΛΗΡΩΘΗΚΕ', label: 'ΟΛΟΚΛΗΡΩΘΗΚΕ', short: 'ΟΛΟΚΛΗΡ.' },
+      { value: 'ΑΚΥΡΩΘΗΚΕ', label: 'ΑΚΥΡΩΘΗΚΕ', short: 'ΑΚΥΡΩΘ.' }
+    ];
     let reqFilterStudent = 'ALL';
     let reqFilterInst = 'ALL';
     let reqFilterDept = 'ALL';
@@ -877,9 +887,87 @@
     let reqFilterSearch = '';
     let reqFilterAlarmOnly = false;
 
+    function getReqStatusBtnLabel() {
+      if (!reqFilterStatuses.length) return 'Όλες';
+      if (reqFilterStatuses.length === 1) {
+        const opt = REQ_STATUS_OPTIONS.find(o => o.value === reqFilterStatuses[0]);
+        return opt ? opt.short : reqFilterStatuses[0];
+      }
+      return `${reqFilterStatuses.length} επιλεγμένες`;
+    }
+
+    function renderReqStatusDropdownItems() {
+      const menu = document.getElementById('reqStatusDropdownMenu');
+      if (!menu) return;
+      const allChecked = reqFilterStatuses.length === 0;
+      menu.innerHTML = `
+        <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-700 cursor-pointer font-bold border-b border-slate-700 pb-2 mb-1">
+          <input type="checkbox" ${allChecked ? 'checked' : ''} onchange="toggleReqStatusOption('ALL')" class="w-3.5 h-3.5 rounded accent-amber-400" />
+          <span>Όλες οι καταστάσεις</span>
+        </label>
+        ${REQ_STATUS_OPTIONS.map(opt => {
+          const checked = reqFilterStatuses.includes(opt.value);
+          return `
+            <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-700 cursor-pointer">
+              <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleReqStatusOption('${opt.value}')" class="w-3.5 h-3.5 rounded accent-amber-400" />
+              <span>${opt.label}</span>
+            </label>`;
+        }).join('')}
+        <div class="pt-1.5 mt-1 border-t border-slate-700 flex justify-end">
+          <button type="button" onclick="closeReqStatusDropdown()" class="px-2.5 py-1 rounded-lg bg-red-800 hover:bg-red-700 text-white text-[11px] font-bold">✓ Κλείσιμο</button>
+        </div>`;
+    }
+
+    function toggleReqStatusDropdown(ev) {
+      if (ev) ev.stopPropagation();
+      const menu = document.getElementById('reqStatusDropdownMenu');
+      const btn = document.getElementById('reqStatusFilterBtn');
+      if (!menu || !btn) return;
+      const willOpen = menu.classList.contains('hidden');
+      if (!willOpen) {
+        menu.classList.add('hidden');
+        return;
+      }
+      renderReqStatusDropdownItems();
+      menu.classList.remove('hidden');
+      const rect = btn.getBoundingClientRect();
+      const menuW = menu.offsetWidth || 215;
+      const left = Math.min(Math.max(8, rect.left), window.innerWidth - menuW - 8);
+      const top = Math.min(rect.bottom + 4, window.innerHeight - menu.offsetHeight - 8);
+      menu.style.left = left + 'px';
+      menu.style.top = Math.max(8, top) + 'px';
+    }
+
+    function closeReqStatusDropdown() {
+      const menu = document.getElementById('reqStatusDropdownMenu');
+      if (menu) menu.classList.add('hidden');
+    }
+
+    function toggleReqStatusOption(val) {
+      if (val === 'ALL') {
+        reqFilterStatuses = [];
+      } else {
+        const idx = reqFilterStatuses.indexOf(val);
+        if (idx >= 0) reqFilterStatuses.splice(idx, 1);
+        else reqFilterStatuses.push(val);
+      }
+      renderReqStatusDropdownItems();
+      render();
+    }
+
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('reqStatusDropdownMenu');
+      if (!menu || menu.classList.contains('hidden')) return;
+      const btn = document.getElementById('reqStatusFilterBtn');
+      if (!menu.contains(e.target) && (!btn || !btn.contains(e.target))) {
+        menu.classList.add('hidden');
+      }
+    });
+
     function resetRequestFilters() {
+      closeReqStatusDropdown();
       reqFilterPeriod = 'ALL';
-      reqFilterStatus = 'ALL';
+      reqFilterStatuses = [];
       reqFilterStudent = 'ALL';
       reqFilterInst = 'ALL';
       reqFilterDept = 'ALL';
@@ -1492,6 +1580,7 @@
     }
 
     function setTab(tab) {
+      closeReqStatusDropdown();
       currentTab = tab;
       renderNav();
       render();
@@ -2073,10 +2162,11 @@
           const filtered = requests
             .filter(r => {
               if (!matchesPeriod(r, reqFilterPeriod)) return false;
-              if (reqFilterStatus === 'PENDING_NO_COMMENT') {
-                if (!isPendingWithoutTutorComment(r)) return false;
-              } else if (reqFilterStatus !== 'ALL' && r.status !== reqFilterStatus) {
-                return false;
+              if (reqFilterStatuses.length > 0) {
+                const statusMatch = reqFilterStatuses.some(st =>
+                  st === 'PENDING_NO_COMMENT' ? isPendingWithoutTutorComment(r) : r.status === st
+                );
+                if (!statusMatch) return false;
               }
               if (reqFilterStudent !== 'ALL' && r.student_id !== reqFilterStudent) return false;
               const inst = r.institution_snapshot || r.students?.institution || '';
@@ -2103,7 +2193,7 @@
             .sort((a, b) => (Number(a.request_number || 0) - Number(b.request_number || 0)));
 
           const alarmCount = requests.filter(hasAlarm).length;
-          const hasAnyFilter = reqFilterPeriod !== 'ALL' || reqFilterStatus !== 'ALL' || reqFilterStudent !== 'ALL' || reqFilterInst !== 'ALL' || reqFilterDept !== 'ALL' || reqFilterTutor !== 'ALL' || reqFilterProg !== 'ALL' || reqFilterRef !== 'ALL' || reqFilterUni !== 'ALL' || reqFilterSearch.trim() !== '' || reqFilterAlarmOnly;
+          const hasAnyFilter = reqFilterPeriod !== 'ALL' || reqFilterStatuses.length > 0 || reqFilterStudent !== 'ALL' || reqFilterInst !== 'ALL' || reqFilterDept !== 'ALL' || reqFilterTutor !== 'ALL' || reqFilterProg !== 'ALL' || reqFilterRef !== 'ALL' || reqFilterUni !== 'ALL' || reqFilterSearch.trim() !== '' || reqFilterAlarmOnly;
 
           const isMobDev = isMobileDevice();
           const msgBtnIcon = isMobDev ? '💬' : '💜';
@@ -2225,16 +2315,12 @@
                       <th class="px-1.5 py-2 whitespace-nowrap">
                         <div>Α/Α</div>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[95px]">
+                      <th class="px-1.5 py-2 min-w-[105px]">
                         <div>Κατάσταση</div>
-                        <select onchange="reqFilterStatus = this.value; render();" class="${darkSelCls}">
-                          <option value="ALL" ${reqFilterStatus === 'ALL' ? 'selected' : ''}>Όλες</option>
-                          <option value="ΕΚΚΡΕΜΕΣ" ${reqFilterStatus === 'ΕΚΚΡΕΜΕΣ' ? 'selected' : ''}>ΕΚΚΡΕΜΕΣ (Όλα)</option>
-                          <option value="PENDING_NO_COMMENT" ${reqFilterStatus === 'PENDING_NO_COMMENT' ? 'selected' : ''}>ΕΚΚΡΕΜΕΣ (Χωρίς σχόλια)</option>
-                          <option value="OK" ${reqFilterStatus === 'OK' ? 'selected' : ''}>OK (Ενεργό)</option>
-                          <option value="ΟΛΟΚΛΗΡΩΘΗΚΕ" ${reqFilterStatus === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' ? 'selected' : ''}>ΟΛΟΚΛΗΡΩΘΗΚΕ</option>
-                          <option value="ΑΚΥΡΩΘΗΚΕ" ${reqFilterStatus === 'ΑΚΥΡΩΘΗΚΕ' ? 'selected' : ''}>ΑΚΥΡΩΘΗΚΕ</option>
-                        </select>
+                        <button id="reqStatusFilterBtn" type="button" onclick="toggleReqStatusDropdown(event)" class="${darkSelCls} flex items-center justify-between gap-1 text-left cursor-pointer ${reqFilterStatuses.length > 0 ? 'border-amber-400 text-amber-200' : ''}">
+                          <span class="truncate">${getReqStatusBtnLabel()}</span>
+                          <span class="text-[9px] shrink-0">▾</span>
+                        </button>
                       </th>
                       <th class="px-1.5 py-2">
                         <div>Σχόλια Καθηγ.</div>
