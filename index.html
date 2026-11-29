@@ -1630,6 +1630,24 @@
       return +(prev + upfrontPackages + hourlyCharged - credited).toFixed(2);
     }
 
+    function getStudentBalanceCurrentHours(student) {
+      const prev = Number(student.previous_balance || 0);
+      const earnedPackages = requests
+        .filter(r => r.student_id === student.id && r.status !== 'ΑΚΥΡΩΘΗΚΕ' && Number(r.package_hours || 0) > 0 && Number(r.upfront_charge || 0) > 0)
+        .reduce((s, r) => {
+          const pkgHrs = Number(r.package_hours);
+          const usedHrs = Math.min(getUsedHoursForRequest(r.id), pkgHrs);
+          return s + (usedHrs * (Number(r.upfront_charge) / pkgHrs));
+        }, 0);
+      const hourlyCharged = logs
+        .filter(l => l.student_id === student.id)
+        .reduce((s, l) => s + Number(l.total_charge || 0), 0);
+      const credited = payments
+        .filter(p => p.student_id === student.id && p.type === 'STUDENT_PAYMENT')
+        .reduce((s, p) => s + Number(p.credited_amount || 0), 0);
+      return +(prev + earnedPackages + hourlyCharged - credited).toFixed(2);
+    }
+
     function calcCreditedBreakdown(studentId, amount, receiptType) {
       if (receiptType !== 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ') {
         return { credited: +amount.toFixed(2), debtCovered: 0, kavaAdded: 0, isSplit: false };
@@ -2297,9 +2315,12 @@
                 <p class="font-bold text-sm">${l.students?.last_name || ''} ${l.students?.first_name || ''}</p>
                 <p class="text-xs text-slate-600">${l.course_title} ${l.content ? '• ' + l.content : ''}</p>
               </div>
-              <div class="text-right">
-                <div class="font-extrabold text-red-800 text-sm">${l.hours} ώρ.</div>
-                <div class="text-xs text-emerald-700 font-semibold">+${l.tutor_earning || 0}€</div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                <div class="text-right">
+                  <div class="font-extrabold text-red-800 text-sm">${l.hours} ώρ.</div>
+                  <div class="text-xs text-emerald-700 font-semibold">+${l.tutor_earning || 0}€</div>
+                </div>
+                ${isAdminUser ? `<button onclick="deleteLogFromHistory('${l.id}')" title="Διαγραφή καταχώρισης ωρών" class="px-2 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-bold text-rose-700 hover:bg-rose-100">🗑️</button>` : ''}
               </div>
             </div>`).join('') : '<p class="text-center text-slate-500 py-6 text-sm">Δεν έχουν καταχωρηθεί ώρες για αυτή την περίοδο.</p>';
 
@@ -2605,8 +2626,9 @@
             .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
           const uniOwed = +(uniEarnedTotal - uniPaidTotal).toFixed(2);
 
-          // Καθαρό Ταμείο (θεωρητικό) αν γίνονταν όλες οι εισπράξεις & πληρωμές (συμπερ. Unistudents)
-          const theoreticalCash = +(cashNow + totalStudentDebt - totalTutorOwed - Math.max(0, uniOwed)).toFixed(2);
+          // Καθαρό Ταμείο βάσει τρεχουσών ωρών (μόνο ώρες που έχουν ήδη γίνει, χωρίς μελλοντικές/προβλεπόμενες ώρες πακέτων)
+          const netCurrentHoursStudentBal = +students.reduce((s, st) => s + getStudentBalanceCurrentHours(st), 0).toFixed(2);
+          const theoreticalCash = +(cashNow + netCurrentHoursStudentBal - totalTutorOwed - Math.max(0, uniOwed)).toFixed(2);
 
           const debtsCard = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
@@ -2661,9 +2683,9 @@
                 <p class="text-xl font-extrabold mt-0.5">${cashNow} €</p>
               </div>
               <div class="bg-slate-900 text-white rounded-2xl p-3.5">
-                <p class="text-[11px] text-slate-300">Καθαρό Ταμείο (Θεωρ.)</p>
+                <p class="text-[11px] text-slate-300">Καθαρό Ταμείο (Τρέχ. Ώρες)</p>
                 <p class="text-xl font-extrabold mt-0.5">${theoreticalCash} €</p>
-                <p class="text-[9px] text-slate-400">Ταμείο + Οφειλές − Καθηγ. − Uni</p>
+                <p class="text-[9px] text-slate-400">Μόνο βάσει ωρών που έγιναν</p>
               </div>
               <div class="bg-white rounded-2xl p-3.5 border border-slate-200">
                 <p class="text-[11px] text-slate-500">${selectedPeriod === 'ALL' ? 'Συνολικός Τζίρος' : 'Τζίρος Περιόδου'}</p>
@@ -4680,12 +4702,34 @@ Please consider the environment before printing this email.`;
 
     async function cancelRequest(reqId) {
       if (!isAdminUser) return;
-      if (!confirm('Είσαι σίγουρος ότι θέλεις να ακυρώσεις αυτό το μάθημα; (Η κατάσταση θα αλλάξει σε ΑΚΥΡΩΘΗΚΕ)')) return;
+      const reqLogs = logs.filter(l => l.request_id === reqId);
+      const logMsg = reqLogs.length > 0
+        ? `\n\nΘα διαγραφούν και οι ${reqLogs.length} καταχωρημένες εγγραφές ωρών του.`
+        : '';
+      if (!confirm(`Είσαι σίγουρος ότι θέλεις να ακυρώσεις την έναρξη αυτού του μαθήματος;\nΟ φοιτητής θα επιστρέψει στα μεμονωμένα εκκρεμή αιτήματα (ΕΚΚΡΕΜΕΣ).${logMsg}`)) return;
+
+      if (reqLogs.length > 0) {
+        const { error: logErr } = await db.from('lesson_logs').delete().eq('request_id', reqId);
+        if (logErr) { alert('Σφάλμα διαγραφής ωρών: ' + logErr.message); return; }
+      }
+
       const { error } = await db.from('requests')
-        .update({ status: 'ΑΚΥΡΩΘΗΚΕ' })
+        .update({
+          status: 'ΕΚΚΡΕΜΕΣ',
+          group_id: null,
+          group_name: null,
+          start_date: null,
+          next_lesson_at: null,
+          expected_hours: 0,
+          teams_link: null,
+          package_hours: 0,
+          upfront_charge: 0,
+          lesson_type: 'ΙΔΙΑΙΤΕΡΟ ΜΑΘΗΜΑ',
+          student_hourly_rate: 30
+        })
         .eq('id', reqId);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
-      showToast('Το μάθημα ακυρώθηκε.');
+      showToast('Το μάθημα ακυρώθηκε, οι ώρες διαγράφηκαν και ο φοιτητής επέστρεψε στα αιτήματα.');
       await loadAllData();
       render();
     }
@@ -4717,12 +4761,49 @@ Please consider the environment before printing this email.`;
 
     async function cancelGroup(groupId) {
       if (!isAdminUser) return;
-      if (!confirm('Είσαι σίγουρος ότι θέλεις να ακυρώσεις ΟΛΑ τα μέλη αυτού του τμήματος; (Η κατάσταση θα αλλάξει σε ΑΚΥΡΩΘΗΚΕ)')) return;
+      const members = requests.filter(r => r.group_id === groupId);
+      const memberIds = members.map(m => m.id);
+      const groupLogs = logs.filter(l => memberIds.includes(l.request_id));
+      const logMsg = groupLogs.length > 0
+        ? `\n\nΘα διαγραφούν και οι ${groupLogs.length} καταχωρημένες εγγραφές ωρών του τμήματος.`
+        : '';
+      if (!confirm(`Είσαι σίγουρος ότι θέλεις να ακυρώσεις αυτό το τμήμα;\nΟι ${members.length} φοιτητές θα παραμείνουν ως μεμονωμένα εκκρεμή αιτήματα (ΕΚΚΡΕΜΕΣ).${logMsg}`)) return;
+
+      if (groupLogs.length > 0) {
+        const { error: logErr } = await db.from('lesson_logs').delete().in('request_id', memberIds);
+        if (logErr) { alert('Σφάλμα διαγραφής ωρών: ' + logErr.message); return; }
+      }
+
       const { error } = await db.from('requests')
-        .update({ status: 'ΑΚΥΡΩΘΗΚΕ' })
-        .eq('group_id', groupId);
+        .update({
+          status: 'ΕΚΚΡΕΜΕΣ',
+          group_id: null,
+          group_name: null,
+          start_date: null,
+          next_lesson_at: null,
+          expected_hours: 0,
+          teams_link: null,
+          package_hours: 0,
+          upfront_charge: 0,
+          lesson_type: 'ΙΔΙΑΙΤΕΡΟ ΜΑΘΗΜΑ',
+          student_hourly_rate: 30
+        })
+        .in('id', memberIds);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
-      showToast('Το τμήμα ακυρώθηκε.');
+      showToast('Το τμήμα ακυρώθηκε, οι ώρες διαγράφηκαν και οι φοιτητές επέστρεψαν μεμονωμένα στα αιτήματα.');
+      await loadAllData();
+      render();
+    }
+
+    async function deleteLogFromHistory(logId) {
+      if (!isAdminUser) return;
+      const l = logs.find(x => x.id === logId);
+      if (!l) return;
+      const stName = l.students ? `${l.students.last_name} ${l.students.first_name}` : 'PROMO';
+      if (!confirm(`Είσαι σίγουρος ότι θέλεις να διαγράψεις τις ${l.hours} ώρες (${l.lesson_date}) για ${stName} — ${l.course_title || ''};`)) return;
+      const { error } = await db.from('lesson_logs').delete().eq('id', logId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      showToast('Η καταχώριση ωρών διαγράφηκε.');
       await loadAllData();
       render();
     }
