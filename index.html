@@ -36,14 +36,14 @@
         <p class="text-xs text-slate-500">Σύνδεση στην εφαρμογή διαχείρισης</p>
       </div>
 
-      <form onsubmit="handleLogin(event)" class="space-y-3.5">
+      <form id="loginForm" action="#" method="post" autocomplete="on" onsubmit="handleLogin(event)" class="space-y-3.5">
         <div>
-          <label class="text-xs font-semibold text-slate-600">Email</label>
-          <input id="loginEmail" type="email" required placeholder="name@example.com" class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-red-800" />
+          <label for="loginEmail" class="text-xs font-semibold text-slate-600">Email</label>
+          <input id="loginEmail" name="username" type="email" autocomplete="username" required placeholder="name@example.com" class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-red-800" />
         </div>
         <div>
-          <label class="text-xs font-semibold text-slate-600">Κωδικός Πρόσβασης</label>
-          <input id="loginPassword" type="password" required placeholder="••••••••" class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-red-800" />
+          <label for="loginPassword" class="text-xs font-semibold text-slate-600">Κωδικός Πρόσβασης</label>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="••••••••" class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-red-800" />
         </div>
         <div id="loginError" class="hidden text-xs text-red-700 bg-red-50 p-2.5 rounded-xl font-medium"></div>
         <button type="submit" id="loginBtn" class="w-full bg-red-800 text-white py-3 rounded-xl font-bold text-sm shadow-sm active:scale-95 transition">
@@ -1142,6 +1142,14 @@
         errEl.classList.remove('hidden');
         return;
       }
+
+      try {
+        if ('PasswordCredential' in window && navigator.credentials && navigator.credentials.store) {
+          const cred = new PasswordCredential({ id: email, password: password, name: email });
+          await navigator.credentials.store(cred);
+        }
+      } catch (e) { /* ignore if browser blocks credential API */ }
+
       await checkSession();
     }
 
