@@ -2227,10 +2227,16 @@
                   ${r.student_comments ? `<p class="text-xs text-slate-600 mt-1.5 bg-slate-50 p-2 rounded-lg border border-slate-100"><strong class="text-slate-700">Διοίκηση:</strong> ${r.student_comments}</p>` : ''}
                 </div>
 
-                <div class="flex gap-1.5 items-center">
-                  <input id="tnote_${r.id}" type="text" value="${(r.tutor_notes || '').replace(/"/g, '&quot;')}" placeholder="Σχόλιο καθηγητή (π.χ. μιλήσαμε, ξεκινάμε Δευτέρα)..." class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+                ${(() => {
+                  const pn = parseTutorNote(r.tutor_notes);
+                  const defDate = pn.date || new Date().toISOString().slice(0, 10);
+                  return `
+                <div class="flex flex-wrap sm:flex-nowrap gap-1.5 items-center">
+                  <input id="tnote_${r.id}" type="text" value="${pn.text.replace(/"/g, '&quot;')}" placeholder="Σχόλιο καθηγητή (π.χ. μιλήσαμε, ξεκινάμε Δευτέρα)..." class="flex-1 min-w-[180px] border border-slate-300 rounded-xl px-3 py-2 text-xs bg-white" />
+                  <input id="tnote_date_${r.id}" type="date" value="${defDate}" title="Ημερομηνία επικαιροποίησης σχολίου" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs bg-slate-50 font-semibold text-slate-700 shrink-0" />
                   <button onclick="saveTutorNote('${r.id}')" class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold shrink-0">💾 Σχόλιο</button>
-                </div>
+                </div>`;
+                })()}
 
                 <button onclick="openStartLessonModal('${r.id}')" class="w-full bg-emerald-600 text-white py-2.5 rounded-xl font-semibold text-sm active:scale-95 transition">
                   ✓ Έναρξη Μαθήματος / Τμήματος
@@ -2428,8 +2434,9 @@
               ? `${r.lesson_type} (${hrs}/${pkgHrs}ώ)`
               : `${r.desired_program || r.lesson_type || 'Ιδιαίτερο'}${hrs > 0 ? ` (${hrs}ώ)` : ''}`;
 
-            const tutorNoteHtml = (r.tutor_notes && r.tutor_notes.trim())
-              ? `<div class="text-slate-900 font-medium">${r.tutor_notes.trim()}</div>`
+            const parsedTn = parseTutorNote(r.tutor_notes);
+            const tutorNoteHtml = (parsedTn.text || parsedTn.date)
+              ? `${parsedTn.date ? `<div class="text-[9px] font-bold text-red-800 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded inline-block mb-0.5">📅 ${parsedTn.date}</div>` : ''}<div class="text-slate-900 font-medium">${parsedTn.text || '—'}</div>`
               : '<span class="text-slate-300 italic text-[10px]">—</span>';
             const adminNoteHtml = (r.student_comments && r.student_comments.trim())
               ? `<div class="text-slate-600">${r.student_comments.trim()}</div>`
@@ -2626,9 +2633,8 @@
             .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
           const uniOwed = +(uniEarnedTotal - uniPaidTotal).toFixed(2);
 
-          // Καθαρό Ταμείο βάσει τρεχουσών ωρών (μόνο ώρες που έχουν ήδη γίνει, χωρίς μελλοντικές/προβλεπόμενες ώρες πακέτων)
-          const netCurrentHoursStudentBal = +students.reduce((s, st) => s + getStudentBalanceCurrentHours(st), 0).toFixed(2);
-          const theoreticalCash = +(cashNow + netCurrentHoursStudentBal - totalTutorOwed - Math.max(0, uniOwed)).toFixed(2);
+          // Καθαρό Ταμείο (θεωρητικό) αν γίνονταν όλες οι εισπράξεις & πληρωμές (συμπερ. Unistudents)
+          const theoreticalCash = +(cashNow + totalStudentDebt - totalTutorOwed - Math.max(0, uniOwed)).toFixed(2);
 
           const debtsCard = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
@@ -2683,9 +2689,9 @@
                 <p class="text-xl font-extrabold mt-0.5">${cashNow} €</p>
               </div>
               <div class="bg-slate-900 text-white rounded-2xl p-3.5">
-                <p class="text-[11px] text-slate-300">Καθαρό Ταμείο (Τρέχ. Ώρες)</p>
+                <p class="text-[11px] text-slate-300">Καθαρό Ταμείο (Θεωρ.)</p>
                 <p class="text-xl font-extrabold mt-0.5">${theoreticalCash} €</p>
-                <p class="text-[9px] text-slate-400">Μόνο βάσει ωρών που έγιναν</p>
+                <p class="text-[9px] text-slate-400">Ταμείο + Οφειλές − Καθηγ. − Uni</p>
               </div>
               <div class="bg-white rounded-2xl p-3.5 border border-slate-200">
                 <p class="text-[11px] text-slate-500">${selectedPeriod === 'ALL' ? 'Συνολικός Τζίρος' : 'Τζίρος Περιόδου'}</p>
@@ -4203,14 +4209,23 @@ Please consider the environment before printing this email.`;
       render();
     }
 
+    function parseTutorNote(raw) {
+      const s = String(raw || '').trim();
+      const m = s.match(/^\[(\d{4}-\d{2}-\d{2})\]\s*(.*)$/s);
+      if (m) return { date: m[1], text: m[2].trim() };
+      return { date: '', text: s };
+    }
+
     async function saveTutorNote(reqId) {
-      const val = document.getElementById(`tnote_${reqId}`)?.value.trim() || null;
+      const text = document.getElementById(`tnote_${reqId}`)?.value.trim() || '';
+      const dateVal = document.getElementById(`tnote_date_${reqId}`)?.value || '';
+      const val = text ? (dateVal ? `[${dateVal}] ${text}` : text) : null;
       const { error } = await db.from('requests').update({ tutor_notes: val }).eq('id', reqId);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
       const rNoted = requests.find(x => x.id === reqId);
       const actorN = tutors.find(t => t.id === currentTutorId)?.short_name || 'Καθηγητής';
       await logNotification('TUTOR_COMMENT', `${actorN} ενημέρωσε σχόλιο αιτήματος`, `${rNoted?.students?.last_name || ''} ${rNoted?.students?.first_name || ''} — «${val || '(κενό)'}»`);
-      showToast('Το σχόλιο αποθηκεύτηκε!');
+      showToast('Το σχόλιο και η ημερομηνία αποθηκεύτηκαν!');
       await loadAllData();
       render();
     }
