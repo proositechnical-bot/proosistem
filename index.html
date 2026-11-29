@@ -731,15 +731,9 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-2.5">
-        <div id="slExpectedHoursWrap">
-          <label class="text-xs font-semibold text-slate-600">Αναμενόμενες Ώρες Ολοκλήρωσης *</label>
-          <input id="slExpectedHours" type="number" required step="0.5" min="0.5" value="10" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold" />
-        </div>
-        <div id="slNextLessonWrap">
-          <label class="text-xs font-semibold text-slate-600">Επόμενο Μάθημα (Ημ/νία & Ώρα) *</label>
-          <input id="slNextLessonAt" type="datetime-local" required class="w-full mt-1 border rounded-lg p-2 text-xs" />
-        </div>
+      <div id="slExpectedHoursWrap">
+        <label class="text-xs font-semibold text-slate-600">Αναμενόμενες Ώρες Ολοκλήρωσης *</label>
+        <input id="slExpectedHours" type="number" required step="0.5" min="0.5" value="10" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold" />
       </div>
 
       <div id="slTeamsLinkWrap">
@@ -4207,7 +4201,6 @@ Please consider the environment before printing this email.`;
       document.getElementById('slStartDate').value = todayStr;
       document.getElementById('slStartTime').value = '18:00–20:00';
       document.getElementById('slExpectedHours').value = Number(r.package_hours || 0) > 0 ? r.package_hours : 10;
-      document.getElementById('slNextLessonAt').value = `${todayStr}T18:00`;
       document.getElementById('slTeamsLink').value = r.teams_link || '';
       document.getElementById('slGroupName').value = `${r.course_title_snapshot || 'ΤΜΗΜΑ'} (ΤΜΗΜΑ)`;
 
@@ -4260,7 +4253,6 @@ Please consider the environment before printing this email.`;
       document.getElementById('slExistingGroupWrap').classList.toggle('hidden', !isExisting);
       document.getElementById('slExpectedHoursWrap').classList.toggle('hidden', isExisting);
       document.getElementById('slTeamsLinkWrap').classList.toggle('hidden', isExisting);
-      document.getElementById('slNextLessonWrap').classList.toggle('col-span-2', isExisting);
 
       if (isExisting) onExistingGroupSelected();
     }
@@ -4277,9 +4269,7 @@ Please consider the environment before printing this email.`;
       const expHrs = Number(ref.expected_hours || 0);
       const linkTxt = ref.teams_link ? `<span class="text-emerald-700 font-bold">✓ Ορισμένο</span>` : `<span class="text-amber-700 font-semibold">Μη ορισμένο</span>`;
       infoEl.innerHTML = `Αυτόματη κληρονόμηση από το τμήμα: <strong>Αναμενόμενες ώρες:</strong> ${expHrs > 0 ? expHrs + ' ώρ.' : '—'} • <strong>Teams Link:</strong> ${linkTxt}`;
-      if (ref.next_lesson_at) {
-        document.getElementById('slNextLessonAt').value = ref.next_lesson_at;
-      }
+
     }
 
     function formatGreekDate(isoDate) {
@@ -4455,8 +4445,10 @@ Please consider the environment before printing this email.`;
       const startDate = document.getElementById('slStartDate').value;
       const startTime = document.getElementById('slStartTime').value.trim();
       let expectedHours = Number(document.getElementById('slExpectedHours').value || 0);
-      const nextLessonAt = document.getElementById('slNextLessonAt').value;
       let teamsLink = document.getElementById('slTeamsLink').value.trim();
+      const timeMatch = startTime.match(/(\d{1,2}:\d{2})/);
+      const firstHHMM = timeMatch ? timeMatch[1].padStart(5, '0') : '18:00';
+      const nextLessonAt = startDate ? `${startDate}T${firstHHMM}` : null;
 
       if (startLessonMode === 'existing_group') {
         const selKey = document.getElementById('slExistingGroupSelect').value;
@@ -4465,15 +4457,15 @@ Please consider the environment before printing this email.`;
           alert('Επίλεξε ένα υφιστάμενο ενεργό τμήμα.');
           return;
         }
-        if (!startDate || !startTime || !nextLessonAt) {
-          alert('Συμπλήρωσε Ημερομηνία Έναρξης, Ώρα Μαθήματος και Επόμενο Μάθημα.');
+        if (!startDate || !startTime) {
+          alert('Συμπλήρωσε Ημερομηνία Έναρξης και Ώρα Μαθήματος.');
           return;
         }
         expectedHours = Number(refGrp.expected_hours || 0);
         teamsLink = refGrp.teams_link || '';
       } else {
-        if (!startDate || !startTime || !expectedHours || expectedHours <= 0 || !nextLessonAt || !teamsLink) {
-          alert('Συμπλήρωσε όλα τα υποχρεωτικά πεδία (*) — Ημερομηνία, Ώρα, Αναμενόμενες Ώρες, Επόμενο Μάθημα και Teams Link.');
+        if (!startDate || !startTime || !expectedHours || expectedHours <= 0 || !teamsLink) {
+          alert('Συμπλήρωσε όλα τα υποχρεωτικά πεδία (*) — Ημερομηνία, Ώρα, Αναμενόμενες Ώρες και Teams Link.');
           return;
         }
       }
