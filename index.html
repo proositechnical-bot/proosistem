@@ -6912,7 +6912,7 @@ Please consider the environment before printing this email.`;
       const meta = buildLessonCalendarMeta(reqId);
       if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
       triggerIcsDownload([meta], `PROOSI_Mathima_${formatIcsLocalDate(meta.startDt).slice(0, 8)}.ics`);
-      showToast('Κατέβηκε το αρχείο ημερολογίου (.ics) με ειδοποίηση 30' πριν!');
+      showToast('Κατέβηκε το αρχείο ημερολογίου (.ics) με ειδοποίηση 30 λεπτά πριν!');
     }
 
     function downloadAllUpcomingIcs() {
@@ -6954,7 +6954,7 @@ Please consider the environment before printing this email.`;
       }
       const perm = await Notification.requestPermission();
       if (perm === 'granted') {
-        showToast('🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν! Θα ενημερώνεσαι 30' πριν από κάθε μάθημα.');
+        showToast('🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν! Θα ενημερώνεσαι 30 λεπτά πριν από κάθε μάθημα.');
         startTutorReminderWatcher();
         checkUpcomingTutorReminders();
       } else {
