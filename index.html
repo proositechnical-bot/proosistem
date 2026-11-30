@@ -2204,7 +2204,7 @@
           const pending = allPending.filter(r => {
             if (!matchesPeriod(r, tutorPendingSemFilter)) return false;
             if (q) {
-              const hay = `${r.students?.last_name || ''} ${r.students?.first_name || ''} ${r.course_title_snapshot || ''} ${r.tutor_notes || ''}`.toLowerCase();
+              const hay = `${r.request_number || ''} ${r.students?.last_name || ''} ${r.students?.first_name || ''} ${r.course_title_snapshot || ''} ${r.tutor_notes || ''}`.toLowerCase();
               if (!hay.includes(q)) return false;
             }
             return true;
@@ -2238,6 +2238,7 @@
                 <div>
                   <div class="flex justify-between items-center gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-xs font-extrabold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">#${r.request_number || '—'}</span>
                       <span class="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full">${sem}</span>
                       <span class="text-[11px] text-slate-500 font-medium">📅 ${r.request_date || '-'}</span>
                       ${alarm ? `<span class="text-[10px] font-extrabold text-red-700 bg-red-100 px-2 py-0.5 rounded-full">🔴 ALARM (${days} ημ.)</span>` : (!future ? `<span class="text-[10px] text-slate-400">⏳ ${days} ημ.</span>` : `<span class="text-[10px] text-blue-600 font-semibold">Επόμενο εξάμηνο</span>`)}
