@@ -1337,6 +1337,7 @@
 
       renderNav();
       render();
+      startTutorReminderWatcher();
     }
 
     async function loadAllData() {
@@ -1618,6 +1619,7 @@
         ? [
             { id: 'active', label: 'Ενεργά' },
             { id: 'pending', label: 'Επιθυμίες' },
+            { id: 'tutor_schedule', label: '📅 Ημερολόγιο' },
             { id: 'logs', label: 'Ώρες & Κέρδη' }
           ]
         : [
@@ -1632,7 +1634,7 @@
             { id: 'admin_guide', label: 'Οδηγός' }
           ];
 
-      const gridClass = tabs.length === 3 ? 'grid-cols-3' : 'grid-cols-3 sm:grid-cols-9';
+      const gridClass = tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-9';
       nav.innerHTML = `<div class="max-w-5xl mx-auto grid ${gridClass} text-[10px] sm:text-[11px] font-medium">` +
         tabs.map(t => `
           <button onclick="setTab('${t.id}')" class="py-3 px-0.5 flex flex-col items-center gap-1 ${currentTab === t.id ? 'text-red-800 border-t-2 border-red-800 font-bold' : 'text-slate-500'}">
@@ -2041,9 +2043,13 @@
                   </button>` : ''}
 
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
-                  <div>
+                  <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-slate-500">Επόμενο:</span>
                     <strong class="${nextStr ? 'text-slate-900' : 'text-slate-400'}">${nextStr || 'Μη ορισμένο'}</strong>
+                    ${nextStr ? `
+                      <button type="button" onclick="downloadLessonIcs('${first.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>
+                      <button type="button" onclick="openGoogleCalendarLesson('${first.id}')" title="Προσθήκη σε Google Calendar (Android)" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
+                    ` : ''}
                   </div>
                   <div class="flex items-center gap-2">
                     ${first.teams_link ? `<a href="${first.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
@@ -2134,9 +2140,13 @@
                   </button>` : ''}
 
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
-                  <div>
+                  <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-slate-500">Επόμενο:</span>
                     <strong class="${nextStr ? 'text-slate-900' : 'text-slate-400'}">${nextStr || 'Μη ορισμένο'}</strong>
+                    ${nextStr ? `
+                      <button type="button" onclick="downloadLessonIcs('${r.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>
+                      <button type="button" onclick="openGoogleCalendarLesson('${r.id}')" title="Προσθήκη σε Google Calendar (Android)" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
+                    ` : ''}
                   </div>
                   <div class="flex items-center gap-2">
                     ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
@@ -2374,6 +2384,157 @@
 
           container.innerHTML = header + payoutsBlock + list;
         }
+        else if (currentTab === 'tutor_schedule') {
+          const now = new Date();
+          const sevenDaysAgoStr = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          const sevenDaysAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+          const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+
+          // 1. Εκπρόθεσμα / Μη καταχωρημένα μαθήματα του καθηγητή
+          const seenMissedGrp = new Set();
+          const myMissed = [];
+          myReqs.filter(r => r.status === 'OK' && r.next_lesson_at).forEach(r => {
+            if (r.group_id) {
+              if (seenMissedGrp.has(r.group_id)) return;
+              seenMissedGrp.add(r.group_id);
+            }
+            const dt = new Date(r.next_lesson_at);
+            if (isNaN(dt.getTime()) || dt > twoHoursAgo) return;
+            const schedDateStr = String(r.next_lesson_at).slice(0, 10);
+            const hasLog = myLogs.some(l =>
+              (r.group_id ? myReqs.some(m => m.group_id === r.group_id && m.id === l.request_id) : l.request_id === r.id) &&
+              l.lesson_date >= schedDateStr
+            );
+            if (!hasLog) myMissed.push(r);
+          });
+
+          // 2. Επόμενες 7 ημέρες (ομαδοποιημένα τμήματα)
+          const seenUpGrp = new Set();
+          const myUpcoming = [];
+          myReqs.filter(r => r.status === 'OK' && r.next_lesson_at).forEach(r => {
+            if (r.group_id) {
+              if (seenUpGrp.has(r.group_id)) return;
+              seenUpGrp.add(r.group_id);
+            }
+            const dt = new Date(r.next_lesson_at);
+            if (!isNaN(dt.getTime()) && dt >= twoHoursAgo && dt <= sevenDaysAhead) {
+              myUpcoming.push(r);
+            }
+          });
+          myUpcoming.sort((a, b) => new Date(a.next_lesson_at) - new Date(b.next_lesson_at));
+
+          // 3. Τελευταίες 7 ημέρες (πραγματοποιημένα μαθήματα)
+          const myPastLogs = myLogs.filter(l => l.lesson_date && l.lesson_date >= sevenDaysAgoStr);
+          const pastWeekHrs = +myPastLogs.reduce((s, l) => s + Number(l.hours || 0), 0).toFixed(2);
+          const pastWeekEarn = +myPastLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
+
+          // Κατάσταση ειδοποιήσεων συσκευής
+          const notifSupported = ('Notification' in window);
+          const notifPerm = notifSupported ? Notification.permission : 'unsupported';
+          const notifBtnHtml = !notifSupported
+            ? `<span class="text-[11px] text-slate-400 font-medium">ℹ️ Οι ειδοποιήσεις browser δεν υποστηρίζονται εδώ — χρησιμοποίησε «🍎 Apple / iOS» ή «🤖 Google» για ειδοποιήσεις κινητού.</span>`
+            : notifPerm === 'granted'
+              ? `<span class="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">🔔 Ειδοποιήσεις Ενεργές (30' πριν το μάθημα)</span>`
+              : notifPerm === 'denied'
+                ? `<span class="text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl">🔕 Οι ειδοποιήσεις είναι αποκλεισμένες από τις ρυθμίσεις του browser</span>`
+                : `<button onclick="requestTutorNotifications()" class="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold shadow-sm active:scale-95 transition">🔔 Ενεργοποίηση Ειδοποιήσεων (30' πριν)</button>`;
+
+          const missedHtml = myMissed.length ? `
+            <div class="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-2 shadow-sm">
+              <h3 class="font-bold text-sm text-red-900">⚠️ Προγραμματισμένα μαθήματα που δεν καταχωρήθηκαν (${myMissed.length})</h3>
+              <div class="space-y-1.5">
+                ${myMissed.map(r => {
+                  const title = r.group_id
+                    ? `👥 ${r.group_name || r.course_title_snapshot}`
+                    : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+                  const idsCsv = r.group_id ? myReqs.filter(m => m.group_id === r.group_id && m.status === 'OK').map(m => m.id).join(',') : r.id;
+                  return `
+                    <div class="bg-white rounded-xl p-3 border border-red-100 flex flex-wrap justify-between items-center gap-2 text-xs">
+                      <div>
+                        <p class="font-bold text-slate-900">${title}</p>
+                        <p class="text-slate-500">Αναμενόταν: <strong class="text-red-800">${String(r.next_lesson_at).replace('T', ' • ')}</strong></p>
+                      </div>
+                      <div class="flex gap-1.5 shrink-0">
+                        <button onclick="openHoursModal('${r.id}'${r.group_id ? `, '${r.group_id}'` : ''})" class="px-2.5 py-1.5 rounded-lg bg-red-800 text-white font-bold text-[11px]">+ Καταχώριση</button>
+                        <button onclick="openScheduleModal('${idsCsv}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px]">✏️ Αλλαγή</button>
+                      </div>
+                    </div>`;
+                }).join('')}
+              </div>
+            </div>` : '';
+
+          const upcomingHtml = `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3 shadow-sm">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h3 class="font-bold text-sm text-emerald-800">📅 Επόμενη Εβδομάδα (${myUpcoming.length})</h3>
+                ${myUpcoming.length ? `<button onclick="downloadAllUpcomingIcs()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-bold active:scale-95 transition">📥 Όλα σε Apple/Android (.ics)</button>` : ''}
+              </div>
+              ${myUpcoming.length ? myUpcoming.map(r => {
+                const members = r.group_id ? myReqs.filter(m => m.group_id === r.group_id && m.status === 'OK') : [r];
+                const title = r.group_id
+                  ? `👥 ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
+                  : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+                const subNames = r.group_id
+                  ? members.map(m => `${m.students?.last_name || ''} ${m.students?.first_name || ''}`.trim()).join(', ')
+                  : (r.students?.phone ? `📞 ${r.students.phone}` : '');
+                const dtNice = formatGreekNextLessonLine(r.next_lesson_at, 2);
+                const idsCsv = members.map(m => m.id).join(',');
+                return `
+                  <div class="bg-emerald-50/40 border border-emerald-200/70 rounded-xl p-3 space-y-2 text-xs">
+                    <div class="flex justify-between items-start gap-2">
+                      <div>
+                        <span class="font-extrabold text-emerald-900">🕒 ${dtNice}</span>
+                        <p class="font-bold text-sm text-slate-900 mt-0.5">${title}</p>
+                        ${subNames ? `<p class="text-[11px] text-slate-500">${subNames}</p>` : ''}
+                      </div>
+                      ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] shrink-0">🎥 Teams</a>` : ''}
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 pt-1 border-t border-emerald-100">
+                      <button onclick="downloadLessonIcs('${r.id}')" class="flex-1 min-w-[120px] py-1.5 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold text-[11px] hover:bg-slate-50">🍎 Apple / iOS (.ics)</button>
+                      <button onclick="openGoogleCalendarLesson('${r.id}')" class="flex-1 min-w-[120px] py-1.5 px-2.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px] hover:bg-emerald-50">🤖 Google / Android</button>
+                      <button onclick="openScheduleModal('${idsCsv}')" class="py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px]">✏️ Ώρα</button>
+                    </div>
+                  </div>`;
+              }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα για τις επόμενες 7 ημέρες.<br/>Όρισε ημερομηνία από τις «ℹ️ Πληροφορίες Μαθήματος» στα Ενεργά.</p>'}
+            </div>`;
+
+          const pastHtml = `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
+              <div class="flex justify-between items-center gap-2">
+                <h3 class="font-bold text-sm text-slate-800">✅ Προηγούμενη Εβδομάδα (${myPastLogs.length})</h3>
+                <span class="text-xs font-extrabold text-red-800">${pastWeekHrs} ώρ. • +${pastWeekEarn}€</span>
+              </div>
+              ${myPastLogs.length ? myPastLogs.map(l => `
+                <div class="bg-slate-50 border border-slate-100 rounded-xl p-3 flex justify-between items-center gap-2 text-xs">
+                  <div>
+                    <p class="text-[10px] text-slate-400">📅 ${l.lesson_date} • ${l.num_students || 1} άτ.</p>
+                    <p class="font-bold text-slate-900">${l.students ? `${l.students.last_name} ${l.students.first_name}` : 'PROMO'} — ${l.course_title || ''}</p>
+                    ${l.content ? `<p class="text-[11px] text-slate-500">${l.content}</p>` : ''}
+                  </div>
+                  <div class="text-right shrink-0">
+                    <div class="font-extrabold text-red-800">${l.hours} ώρ.</div>
+                    <div class="text-[11px] font-semibold text-emerald-700">+${l.tutor_earning || 0}€</div>
+                  </div>
+                </div>`).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν καταχωρήθηκαν μαθήματα τις τελευταίες 7 ημέρες.</p>'}
+            </div>`;
+
+          container.innerHTML = `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900">📅 Το Ημερολόγιό μου (±7 ημέρες)</h2>
+                  <p class="text-xs text-slate-500">Πρόσθεσε τα μαθήματά σου σε Apple ή Android Ημερολόγιο για αυτόματες ειδοποιήσεις 30' πριν.</p>
+                </div>
+                <div>${notifBtnHtml}</div>
+              </div>
+            </div>
+            ${missedHtml}
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+              ${upcomingHtml}
+              ${pastHtml}
+            </div>`;
+        }
+
       }
 
       // ================= ΠΡΟΒΟΛΗ ADMIN =================
@@ -6658,6 +6819,202 @@ Please consider the environment before printing this email.`;
       const today = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, `PROOSI_KPIs_${safePeriod}_${today}.xlsx`);
       showToast('Κατέβηκε το αρχείο Excel με τα KPIs!');
+    }
+
+
+    // --- ΗΜΕΡΟΛΟΓΙΟ ΚΑΘΗΓΗΤΗ (APPLE .ICS, GOOGLE CALENDAR & ΕΙΔΟΠΟΙΗΣΕΙΣ) ---
+    function formatIcsLocalDate(d) {
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    }
+
+    function escapeIcsText(str) {
+      return String(str || '')
+        .replace(/\\/g, '\\\\')
+        .replace(/;/g, '\\;')
+        .replace(/,/g, '\\,')
+        .replace(/\r?\n/g, '\\n');
+    }
+
+    function buildLessonCalendarMeta(reqId) {
+      const r = requests.find(x => x.id === reqId);
+      if (!r || !r.next_lesson_at) return null;
+      const startDt = new Date(r.next_lesson_at);
+      if (isNaN(startDt.getTime())) return null;
+      const endDt = new Date(startDt.getTime() + 2 * 60 * 60 * 1000);
+
+      const members = r.group_id
+        ? requests.filter(m => m.group_id === r.group_id && m.status === 'OK')
+        : [r];
+      const names = members.map(m => `${m.students?.last_name || ''} ${m.students?.first_name || ''}`.trim()).filter(Boolean).join(', ');
+      const title = r.group_id
+        ? `ΠΡΟΩΣΗ: ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
+        : `ΠΡΟΩΣΗ: ${names} — ${r.course_title_snapshot || 'Μάθημα'}`;
+      const descParts = [
+        `Μάθημα: ${r.course_title_snapshot || ''}`,
+        `Φοιτητής/ές: ${names}`,
+        r.teams_link ? `Teams Link: ${r.teams_link}` : ''
+      ].filter(Boolean);
+
+      return {
+        uid: `proosi-${r.group_id || r.id}-${formatIcsLocalDate(startDt)}@proosistem.gr`,
+        title,
+        description: descParts.join('\n'),
+        location: r.teams_link || 'Microsoft Teams',
+        startDt,
+        endDt
+      };
+    }
+
+    function buildIcsEventBlock(meta) {
+      const dtStamp = formatIcsLocalDate(new Date());
+      return [
+        'BEGIN:VEVENT',
+        `UID:${meta.uid}`,
+        `DTSTAMP:${dtStamp}`,
+        `DTSTART:${formatIcsLocalDate(meta.startDt)}`,
+        `DTEND:${formatIcsLocalDate(meta.endDt)}`,
+        `SUMMARY:${escapeIcsText(meta.title)}`,
+        `DESCRIPTION:${escapeIcsText(meta.description)}`,
+        `LOCATION:${escapeIcsText(meta.location)}`,
+        'BEGIN:VALARM',
+        'ACTION:DISPLAY',
+        `DESCRIPTION:Υπενθύμιση: ${escapeIcsText(meta.title)} σε 30 λεπτά`,
+        'TRIGGER:-PT30M',
+        'END:VALARM',
+        'END:VEVENT'
+      ].join('\r\n');
+    }
+
+    function triggerIcsDownload(eventsList, filename) {
+      const icsContent = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Proosi STEM//Lesson Schedule//EL',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        ...eventsList.map(buildIcsEventBlock),
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function downloadLessonIcs(reqId) {
+      const meta = buildLessonCalendarMeta(reqId);
+      if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
+      triggerIcsDownload([meta], `PROOSI_Mathima_${formatIcsLocalDate(meta.startDt).slice(0, 8)}.ics`);
+      showToast('Κατέβηκε το αρχείο ημερολογίου (.ics) με ειδοποίηση 30' πριν!');
+    }
+
+    function downloadAllUpcomingIcs() {
+      const now = new Date();
+      const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+      const sevenDaysAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+      const seenGrp = new Set();
+      const metas = [];
+      requests.filter(r => r.tutor_id === currentTutorId && r.status === 'OK' && r.next_lesson_at).forEach(r => {
+        if (r.group_id) {
+          if (seenGrp.has(r.group_id)) return;
+          seenGrp.add(r.group_id);
+        }
+        const dt = new Date(r.next_lesson_at);
+        if (!isNaN(dt.getTime()) && dt >= twoHoursAgo && dt <= sevenDaysAhead) {
+          const m = buildLessonCalendarMeta(r.id);
+          if (m) metas.push(m);
+        }
+      });
+      if (!metas.length) { alert('Δεν υπάρχουν προγραμματισμένα μαθήματα για τις επόμενες 7 ημέρες.'); return; }
+      triggerIcsDownload(metas, `PROOSI_Evdomada_${new Date().toISOString().slice(0, 10)}.ics`);
+      showToast(`Εξήχθησαν ${metas.length} μαθήματα (.ics) με ειδοποίηση 30' πριν!`);
+    }
+
+    function openGoogleCalendarLesson(reqId) {
+      const meta = buildLessonCalendarMeta(reqId);
+      if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
+      const datesParam = `${formatIcsLocalDate(meta.startDt)}/${formatIcsLocalDate(meta.endDt)}`;
+      const gUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(meta.title)}&dates=${encodeURIComponent(datesParam)}&details=${encodeURIComponent(meta.description)}&location=${encodeURIComponent(meta.location)}&ctz=Europe/Athens`;
+      window.open(gUrl, '_blank');
+    }
+
+    let tutorReminderInterval = null;
+
+    async function requestTutorNotifications() {
+      if (!('Notification' in window)) {
+        alert('Ο browser σου δεν υποστηρίζει ειδοποιήσεις. Χρησιμοποίησε «🍎 Apple / iOS (.ics)» ή «🤖 Google / Android» για ειδοποιήσεις απευθείας από το ημερολόγιο του κινητού.');
+        return;
+      }
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        showToast('🔔 Οι ειδοποιήσεις ενεργοποιήθηκαν! Θα ενημερώνεσαι 30' πριν από κάθε μάθημα.');
+        startTutorReminderWatcher();
+        checkUpcomingTutorReminders();
+      } else {
+        showToast('Δεν δόθηκε άδεια ειδοποιήσεων.');
+      }
+      render();
+    }
+
+    function checkUpcomingTutorReminders() {
+      if (!currentTutorId || !('Notification' in window) || Notification.permission !== 'granted') return;
+      const now = new Date();
+      const in35Min = new Date(now.getTime() + 35 * 60 * 1000);
+      let notified = [];
+      try { notified = JSON.parse(localStorage.getItem('proosi_notified_lessons') || '[]'); } catch { notified = []; }
+      const seenGrp = new Set();
+
+      requests.filter(r => r.tutor_id === currentTutorId && r.status === 'OK' && r.next_lesson_at).forEach(r => {
+        if (r.group_id) {
+          if (seenGrp.has(r.group_id)) return;
+          seenGrp.add(r.group_id);
+        }
+        const dt = new Date(r.next_lesson_at);
+        if (isNaN(dt.getTime()) || dt < now || dt > in35Min) return;
+        const key = `${r.group_id || r.id}_${r.next_lesson_at}`;
+        if (notified.includes(key)) return;
+
+        const minsLeft = Math.max(1, Math.round((dt - now) / 60000));
+        const label = r.group_id
+          ? `Τμήμα: ${r.group_name || r.course_title_snapshot}`
+          : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+        const body = `Ξεκινάει σε ${minsLeft} λεπτά (${String(r.next_lesson_at).split('T')[1]?.slice(0, 5) || ''})`;
+
+        try {
+          if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+            navigator.serviceWorker.ready.then(reg => {
+              if (reg && reg.showNotification) {
+                reg.showNotification(`📅 Μάθημα: ${label}`, { body, icon: 'icon-192.png?v=3', tag: key });
+              } else {
+                new Notification(`📅 Μάθημα: ${label}`, { body, icon: 'icon-192.png?v=3' });
+              }
+            }).catch(() => new Notification(`📅 Μάθημα: ${label}`, { body }));
+          } else {
+            new Notification(`📅 Μάθημα: ${label}`, { body, icon: 'icon-192.png?v=3' });
+          }
+        } catch (e) {}
+
+        showToast(`🔔 Υπενθύμιση: ${label} σε ${minsLeft} λεπτά!`);
+        notified.push(key);
+      });
+
+      if (notified.length > 100) notified = notified.slice(-100);
+      localStorage.setItem('proosi_notified_lessons', JSON.stringify(notified));
+    }
+
+    function startTutorReminderWatcher() {
+      if (tutorReminderInterval) clearInterval(tutorReminderInterval);
+      if ('Notification' in window && Notification.permission === 'granted') {
+        checkUpcomingTutorReminders();
+        tutorReminderInterval = setInterval(checkUpcomingTutorReminders, 60000);
+      }
     }
 
     // --- PWA SERVICE WORKER & INSTALL PROMPT ---
