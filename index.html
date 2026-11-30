@@ -1761,12 +1761,12 @@
       // Αιτήματα περιόδου (στο τρέχον εξάμηνο συμπεριλαμβάνονται και οι ενεργές/εκκρεμείς Κατατακτήριες)
       const isCurSemSelected = selectedPeriod === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
       const extraKatReqs = isCurSemSelected
-        ? requests.filter(r => getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ') && (r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ'))
+        ? requests.filter(r => getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ') && (r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
         : [];
       const combinedReqsForCount = Array.from(new Map([...semReqs, ...extraKatReqs].map(r => [r.id, r])).values());
       const reqActive = combinedReqsForCount.filter(r => r.status === 'OK').length;
       const reqPending = combinedReqsForCount.filter(r => r.status === 'ΕΚΚΡΕΜΕΣ').length;
-      const reqDone = semReqs.filter(r => r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').length;
+      const reqDone = combinedReqsForCount.filter(r => r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').length;
 
       // Ανάλυση Εξόδων περιόδου ανά κατηγορία (με δεδουλευμένες αμοιβές καθηγητών)
       const catTotals = {};
@@ -1855,10 +1855,11 @@
     }
 
     function computeTutorProgressStats(tutorId, periodVal) {
+      const isCurSemTutor = periodVal === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
       const tReqs = requests.filter(r =>
         r.tutor_id === tutorId &&
         (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') &&
-        matchesPeriod(r, periodVal)
+        (matchesPeriod(r, periodVal) || (isCurSemTutor && getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ')))
       );
       const tLogs = logs.filter(l => l.tutor_id === tutorId && matchesPeriod(l, periodVal));
 
@@ -1943,13 +1944,14 @@
               </select>
             </div>`;
 
+          const isCurSemActive = tutorActiveSemFilter === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
           const active = myReqs.filter(r => {
             if (tutorActiveStatusFilter === 'ALL') {
               if (r.status !== 'OK' && r.status !== 'ΟΛΟΚΛΗΡΩΘΗΚΕ') return false;
             } else if (r.status !== tutorActiveStatusFilter) {
               return false;
             }
-            if (!matchesPeriod(r, tutorActiveSemFilter)) return false;
+            if (!matchesPeriod(r, tutorActiveSemFilter) && !(isCurSemActive && getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ'))) return false;
             return true;
           });
           const pendingForAdd = myReqs.filter(r => r.status === 'ΕΚΚΡΕΜΕΣ');
@@ -6554,7 +6556,7 @@ Please consider the environment before printing this email.`;
       const baseReqs = requests.filter(r => matchesPeriod(r, periodVal));
       const isCurSemKpi = periodVal === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
       const extraKatKpiReqs = isCurSemKpi
-        ? requests.filter(r => getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ') && (r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ'))
+        ? requests.filter(r => getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ') && (r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
         : [];
       const pReqs = Array.from(new Map([...baseReqs, ...extraKatKpiReqs].map(r => [r.id, r])).values());
       const pLogs = logs.filter(l => matchesPeriod(l, periodVal));
