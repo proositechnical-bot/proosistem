@@ -1504,6 +1504,33 @@
         }
       });
 
+      // 5. Live: Υπενθύμιση Πλήρους Backup ανά 14 ημέρες
+      const lastBackupStr = localStorage.getItem('proosi_last_backup_at') || '';
+      let daysSinceBackup = 999;
+      if (lastBackupStr) {
+        const bDate = new Date(lastBackupStr + 'T00:00:00');
+        if (!isNaN(bDate.getTime())) {
+          daysSinceBackup = Math.floor((Date.now() - bDate.getTime()) / (1000 * 60 * 60 * 24));
+        }
+      }
+      if (daysSinceBackup >= 14) {
+        const backupCycleKey = `BACKUP_REMINDER_${lastBackupStr || 'INIT'}_${Math.floor(daysSinceBackup / 14)}`;
+        if (!dismissed.includes(backupCycleKey)) {
+          items.unshift({
+            id: backupCycleKey,
+            isDb: false,
+            type: 'BACKUP_REMINDER',
+            title: lastBackupStr
+              ? `📦 Ώρα για Πλήρες Backup (${daysSinceBackup} ημ. από το τελευταίο)`
+              : '📦 Ώρα για Πλήρες Backup (Excel)',
+            details: lastBackupStr
+              ? `Τελευταίο backup: ${lastBackupStr}. Κατέβασε το νέο αρχείο Excel και αντικατάστησε το παλιό.`
+              : 'Δεν έχει καταγραφεί ακόμα πλήρες backup σε αυτή τη συσκευή. Πάτα το κουμπί για να το κατεβάσεις.',
+            dateStr: lastBackupStr ? `Τελευταίο: ${lastBackupStr}` : 'Ανά 2 εβδομάδες'
+          });
+        }
+      }
+
       return items;
     }
 
@@ -2926,6 +2953,16 @@
               </div>
             </div>
 
+            <div class="bg-white rounded-2xl px-4 py-3 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs font-bold text-slate-600">🏦 IBAN:</span>
+                <span class="font-mono text-xs sm:text-sm font-extrabold text-slate-900 tracking-wider select-all">GR44 0140 3970 3970 0232 0000 637</span>
+              </div>
+              <button onclick="copyTextToClipboard('GR4401403970397002320000637', 'Το IBAN αντιγράφηκε!')" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-red-800 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+                📋 Αντιγραφή IBAN
+              </button>
+            </div>
+
             ${renderSemesterResultsBlock(totalStudentDebt)}
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
@@ -3657,7 +3694,8 @@
             TUTOR_COMMENT: 'bg-amber-50 text-amber-800 border-amber-200',
             HIGH_DEBT: 'bg-rose-50 text-rose-800 border-rose-200',
             MISSED_LESSON: 'bg-red-100 text-red-900 border-red-300',
-            NO_CONTACT: 'bg-red-50 text-red-800 border-red-200'
+            NO_CONTACT: 'bg-red-50 text-red-800 border-red-200',
+            BACKUP_REMINDER: 'bg-purple-50 text-purple-800 border-purple-200'
           };
           const labelMap = {
             START_LESSON: 'Έναρξη Μαθήματος',
@@ -3666,7 +3704,8 @@
             TUTOR_COMMENT: 'Σχόλιο Καθηγητή',
             HIGH_DEBT: 'Υπόλοιπο >120€',
             MISSED_LESSON: 'Χαμένο Μάθημα',
-            NO_CONTACT: 'Χωρίς Επικοινωνία'
+            NO_CONTACT: 'Χωρίς Επικοινωνία',
+            BACKUP_REMINDER: 'Υπενθύμιση Backup'
           };
 
           const cardsHtml = items.length ? items.map(n => {
@@ -3676,7 +3715,10 @@
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 <button onclick="createNotifStartGmailDraft('${n.id}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Πρόχειρο στο Gmail (CC Καθηγητή)</button>
                 <button onclick="copyNotifStartEmail('${n.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-200">📋 Αντιγραφή Κειμένου</button>
-              </div>` : '';
+              </div>` : (n.type === 'BACKUP_REMINDER' ? `
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                <button onclick="exportFullBackup()" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">📦 Λήψη Πλήρους Backup τώρα</button>
+              </div>` : '');
             return `
             <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-start gap-3">
               <div class="space-y-1 min-w-0">
@@ -4604,7 +4646,7 @@ Please consider the environment before printing this email.`;
             startTime: meta.startTime || '',
             teamsLink: meta.teamsLink || '',
             fallbackBody: meta.body || '',
-            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf'
+            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf?v=' + Date.now()
           }
         });
 
@@ -4666,7 +4708,7 @@ Please consider the environment before printing this email.`;
             dtText,
             startTime,
             teamsLink: r.teams_link || '',
-            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf'
+            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf?v=' + Date.now()
           }
         });
 
@@ -6545,6 +6587,9 @@ Please consider the environment before printing this email.`;
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.courses), 'Μαθήματα Σχολών');
       const today = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, `PROOSI_FULL_BACKUP_${today}.xlsx`);
+      localStorage.setItem('proosi_last_backup_at', today);
+      updateNotifBadge();
+      if (currentTab === 'admin_notifications') render();
       showToast(`Κατέβηκε το πλήρες backup PROOSI_FULL_BACKUP_${today}.xlsx`);
     }
 
