@@ -1405,6 +1405,8 @@
       updateNotifBadge();
     }
 
+    const NTFY_TOPIC = 'proosi-lessons-749281';
+
     async function logNotification(eventType, title, details = '') {
       try {
         await db.from('admin_notifications').insert({
@@ -1413,6 +1415,17 @@
           details
         });
       } catch (e) { /* ignore if table not yet created */ }
+
+      if (eventType === 'LOG_HOURS' && NTFY_TOPIC) {
+        try {
+          const cleanDetails = String(details || '').split('\n__EMAIL_JSON__:')[0].trim();
+          const msg = cleanDetails ? `📚 ${title}\n${cleanDetails}` : `📚 ${title}`;
+          fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+            method: 'POST',
+            body: msg
+          }).catch(() => {});
+        } catch (e) { /* ignore push error */ }
+      }
     }
 
     function getMissedScheduledLessons() {
