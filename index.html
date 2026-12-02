@@ -393,6 +393,7 @@
             <option value="ΕΚΚΡΕΜΕΣ">ΕΚΚΡΕΜΕΣ</option>
             <option value="OK">OK (Ενεργό)</option>
             <option value="ΟΛΟΚΛΗΡΩΘΗΚΕ">ΟΛΟΚΛΗΡΩΘΗΚΕ</option>
+            <option value="ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ">ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ</option>
             <option value="ΑΚΥΡΩΘΗΚΕ">ΑΚΥΡΩΘΗΚΕ</option>
           </select>
         </div>
@@ -899,6 +900,7 @@
       { value: 'PENDING_NO_COMMENT', label: 'ΕΚΚΡΕΜΕΣ (Χωρίς σχόλια)', short: 'Χωρίς σχ.' },
       { value: 'OK', label: 'OK (Ενεργό)', short: 'OK' },
       { value: 'ΟΛΟΚΛΗΡΩΘΗΚΕ', label: 'ΟΛΟΚΛΗΡΩΘΗΚΕ', short: 'ΟΛΟΚΛΗΡ.' },
+      { value: 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ', label: 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ', short: 'ΑΔΥΝ. ΚΑΘ.' },
       { value: 'ΑΚΥΡΩΘΗΚΕ', label: 'ΑΚΥΡΩΘΗΚΕ', short: 'ΑΚΥΡΩΘ.' }
     ];
     let reqFilterStudent = 'ALL';
@@ -2662,7 +2664,9 @@
                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                 : r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'
                   ? 'bg-blue-50 text-blue-700 border-blue-200'
-                  : 'bg-slate-100 text-slate-500 border-slate-200';
+                  : r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ'
+                    ? 'bg-rose-50 text-rose-800 border-rose-200'
+                    : 'bg-slate-100 text-slate-500 border-slate-200';
 
             const tutorDisplay = r.alt_tutor_name
               ? `<span class="text-amber-800 font-bold">${r.alt_tutor_name}</span><div class="text-[9px] text-amber-600">Εναλλακτικός</div>`
@@ -2687,14 +2691,14 @@
               ? `<span class="text-[10px] font-bold text-red-800 bg-red-50 border border-red-100 px-1.5 py-0.5 rounded whitespace-nowrap">📅 ${parsedTn.date}</span>`
               : '<span class="text-slate-300 italic text-[10px]">—</span>';
             const adminNoteHtml = (r.student_comments && r.student_comments.trim())
-              ? `<div class="text-slate-600">${r.student_comments.trim()}</div>`
+              ? `<div class="font-bold text-slate-800">${r.student_comments.trim()}</div>`
               : '<span class="text-slate-300 italic text-[10px]">—</span>';
 
             return `
-              <tr class="border-b border-slate-100 hover:bg-slate-50/80 align-top ${alarm ? 'bg-red-50/40' : ''}">
-                <td class="px-1.5 py-2 font-extrabold text-slate-600 whitespace-nowrap">
+              <tr class="hover:bg-slate-50/80 align-middle text-center ${alarm ? 'bg-red-50/40' : ''}">
+                <td class="border border-slate-200 px-2 py-2 font-extrabold text-slate-600 whitespace-nowrap">
                   <div>#${r.request_number || '—'}</div>
-                  <div class="flex gap-1 mt-1">
+                  <div class="flex justify-center gap-1 mt-1">
                     <button onclick="sendRequestMessage('${r.id}')" class="px-1.5 py-0.5 rounded border ${msgBtnCls} text-[10px] font-bold" title="${msgBtnTitle}">${msgBtnIcon}</button>
                     ${(r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') ? `<button onclick="createRequestStartGmailDraft('${r.id}', this)" class="px-1.5 py-0.5 rounded border border-red-200 bg-red-50 text-[10px] font-bold text-red-800 hover:bg-red-100" title="Πρόχειρο Email Έναρξης στο Gmail (με Τιμολογιακή Πολιτική)">✉️</button>` : ''}
                     <button onclick="copyRequestRow('${r.id}')" class="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Αντιγραφή για SMS/Viber">📋</button>
@@ -2702,47 +2706,39 @@
                     <button onclick="deleteRequest('${r.id}')" class="px-1.5 py-0.5 rounded border border-rose-200 bg-rose-50 text-[10px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή αιτήματος">🗑️</button>
                   </div>
                 </td>
-                <td class="px-1.5 py-2 whitespace-nowrap">
+                <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls}">${r.status}</span>
                   ${pendingBadge}
                 </td>
-                <td class="px-1.5 py-2 text-[10px] leading-snug break-words max-w-[145px]">
+                <td class="border border-slate-200 px-2.5 py-2 text-[10px] leading-snug break-words min-w-[180px] max-w-[260px]">
                   ${tutorNoteHtml}
                 </td>
-                <td class="px-1.5 py-2 whitespace-nowrap text-center">
+                <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   ${tutorNoteDateHtml}
                 </td>
-                <td class="px-1.5 py-2 text-[10px] leading-snug break-words max-w-[130px]">
+                <td class="border border-slate-200 px-2.5 py-2 text-[10px] leading-snug break-words min-w-[180px] max-w-[260px]">
                   ${adminNoteHtml}
                 </td>
-                <td class="px-1.5 py-2 whitespace-nowrap">
+                <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   <div class="font-semibold text-slate-800 text-[10px]">${r.request_date || '-'}</div>
                   <span class="text-[9px] font-bold px-1 py-0.5 rounded bg-slate-100 text-slate-600 inline-block mt-0.5">${getRecordSemester(r)}</span>
                 </td>
-                <td class="px-1.5 py-2 leading-snug">
+                <td class="border border-slate-200 px-2 py-2 leading-snug">
                   <div class="font-bold text-slate-900">${s.last_name || ''} ${s.first_name || ''}</div>
                   ${s.phone ? `<a href="tel:${s.phone}" class="text-[10px] text-red-700 underline whitespace-nowrap">${s.phone}</a>` : ''}
                 </td>
-                <td class="px-1.5 py-2 leading-snug max-w-[130px]">
+                <td class="border border-slate-200 px-2 py-2 leading-snug max-w-[140px]">
                   <div class="font-bold text-slate-800">${inst}</div>
                   <div class="text-[10px] text-slate-500 break-words">${dept}</div>
                 </td>
-                <td class="px-1.5 py-2 leading-snug max-w-[180px]">
+                <td class="border border-slate-200 px-2 py-2 leading-snug max-w-[185px]">
                   <div class="font-semibold text-slate-900 break-words">${r.course_title_snapshot || ''}</div>
                 </td>
-                <td class="px-1.5 py-2 leading-snug whitespace-nowrap">${tutorDisplay}</td>
-                <td class="px-1.5 py-2 leading-snug text-slate-700 font-medium max-w-[120px] break-words">${progInfo}</td>
-                <td class="px-1.5 py-2 whitespace-nowrap text-[10px] font-semibold text-slate-600">${r.referral_source || '—'}</td>
-                <td class="px-1.5 py-2 whitespace-nowrap text-center">${disc > 0 ? `<span class="font-bold text-rose-700">-${disc}%</span>` : '<span class="text-slate-300">—</span>'}</td>
-                <td class="px-1.5 py-2 whitespace-nowrap text-center">
+                <td class="border border-slate-200 px-2 py-2 leading-snug whitespace-nowrap">${tutorDisplay}</td>
+                <td class="border border-slate-200 px-2 py-2 leading-snug text-slate-700 font-medium max-w-[125px] break-words">${progInfo}</td>
+                <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">${disc > 0 ? `<span class="font-bold text-rose-700">-${disc}%</span>` : '<span class="text-slate-300">—</span>'}</td>
+                <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   ${r.is_unistudents ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">ΝΑΙ</span>` : '<span class="text-slate-300">—</span>'}
-                </td>
-                <td class="px-1.5 py-2 whitespace-nowrap text-right space-x-1">
-                  <button onclick="sendRequestMessage('${r.id}')" class="px-2 py-1 rounded-lg border ${msgBtnCls} text-[10px] font-bold" title="${msgBtnTitle}">${msgBtnIcon}</button>
-                  ${(r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') ? `<button onclick="createRequestStartGmailDraft('${r.id}', this)" class="px-2 py-1 rounded-lg border border-red-200 bg-red-50 text-[10px] font-bold text-red-800 hover:bg-red-100" title="Πρόχειρο Email Έναρξης στο Gmail (με Τιμολογιακή Πολιτική)">✉️</button>` : ''}
-                  <button onclick="copyRequestRow('${r.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Αντιγραφή για SMS/Viber">📋</button>
-                  <button onclick="openEditRequestModal('${r.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-700 hover:bg-slate-100" title="Επεξεργασία">✏️</button>
-                  <button onclick="deleteRequest('${r.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[10px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή αιτήματος">🗑️</button>
                 </td>
               </tr>`;
           }).join('');
@@ -2763,42 +2759,42 @@
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div class="overflow-x-auto">
-                <table class="w-full text-left text-[11px] border-collapse">
-                  <thead class="bg-slate-800 text-white text-[10px] uppercase tracking-wide align-top">
+                <table class="w-full text-center text-[11px] border-collapse border border-slate-300">
+                  <thead class="bg-slate-800 text-white text-[10px] uppercase tracking-wide align-middle">
                     <tr>
-                      <th class="px-1.5 py-2 whitespace-nowrap">
+                      <th class="border border-slate-700 px-2 py-2 whitespace-nowrap">
                         <div>Α/Α</div>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[105px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[115px]">
                         <div>Κατάσταση</div>
                         <button id="reqStatusFilterBtn" type="button" onclick="toggleReqStatusDropdown(event)" class="${darkSelCls} flex items-center justify-between gap-1 text-left cursor-pointer ${reqFilterStatuses.length > 0 ? 'border-amber-400 text-amber-200' : ''}">
                           <span class="truncate">${getReqStatusBtnLabel()}</span>
                           <span class="text-[9px] shrink-0">▾</span>
                         </button>
                       </th>
-                      <th class="px-1.5 py-2">
+                      <th class="border border-slate-700 px-2.5 py-2 min-w-[180px]">
                         <div>Σχόλια Καθηγ.</div>
                       </th>
-                      <th class="px-1.5 py-2 whitespace-nowrap text-center">
+                      <th class="border border-slate-700 px-2 py-2 whitespace-nowrap">
                         <div>Ημ/νία Σχολίου</div>
                       </th>
-                      <th class="px-1.5 py-2">
+                      <th class="border border-slate-700 px-2.5 py-2 min-w-[180px]">
                         <div>Σχόλια Διοίκ.</div>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[95px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[95px]">
                         <div>Ημ/νία &amp; Εξ.</div>
                         <select onchange="reqFilterPeriod = this.value; render();" class="${darkSelCls}">
                           ${buildPeriodOptionsHtml(reqFilterPeriod, true)}
                         </select>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[120px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[125px]">
                         <div>Φοιτητής</div>
                         <select onchange="reqFilterStudent = this.value; render();" class="${darkSelCls}">
                           <option value="ALL" ${reqFilterStudent === 'ALL' ? 'selected' : ''}>Όλοι (${allReqStudents.length})</option>
                           ${allReqStudents.map(([sid, name]) => `<option value="${sid}" ${reqFilterStudent === sid ? 'selected' : ''}>${name}</option>`).join('')}
                         </select>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[115px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[120px]">
                         <div>Ίδρυμα / Σχολή</div>
                         <div class="flex flex-col gap-0.5 mt-1">
                           <select onchange="reqFilterInst = this.value; reqFilterDept = 'ALL'; render();" class="w-full bg-slate-700 text-white border border-slate-600 rounded px-1 py-0.5 text-[10px] font-medium outline-none">
@@ -2811,11 +2807,11 @@
                           </select>
                         </div>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[130px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[135px]">
                         <div>Μάθημα</div>
                         <input id="reqInlineSearch" type="text" value="${reqFilterSearch}" oninput="reqFilterSearch = this.value; render(); const el=document.getElementById('reqInlineSearch'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση..." class="w-full mt-1 bg-slate-700 text-white placeholder-slate-400 border border-slate-600 rounded px-1.5 py-0.5 text-[10px] font-normal outline-none focus:border-amber-400" />
                       </th>
-                      <th class="px-1.5 py-2 min-w-[95px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[95px]">
                         <div>Καθηγητής</div>
                         <select onchange="reqFilterTutor = this.value; render();" class="${darkSelCls}">
                           <option value="ALL" ${reqFilterTutor === 'ALL' ? 'selected' : ''}>Όλοι</option>
@@ -2823,24 +2819,17 @@
                           ${tutors.map(t => `<option value="${t.id}" ${reqFilterTutor === t.id ? 'selected' : ''}>${t.short_name}</option>`).join('')}
                         </select>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[90px]">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[95px]">
                         <div>Επιθ. / Προγρ.</div>
                         <select onchange="reqFilterProg = this.value; render();" class="${darkSelCls}">
                           <option value="ALL" ${reqFilterProg === 'ALL' ? 'selected' : ''}>Όλα</option>
                           ${allProgs.map(pr => `<option value="${pr}" ${reqFilterProg === pr ? 'selected' : ''}>${pr}</option>`).join('')}
                         </select>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[75px]">
-                        <div>Πηγή</div>
-                        <select onchange="reqFilterRef = this.value; render();" class="${darkSelCls}">
-                          <option value="ALL" ${reqFilterRef === 'ALL' ? 'selected' : ''}>Όλες</option>
-                          ${allRefs.map(rf => `<option value="${rf}" ${reqFilterRef === rf ? 'selected' : ''}>${rf}</option>`).join('')}
-                        </select>
-                      </th>
-                      <th class="px-1.5 py-2 whitespace-nowrap text-center">
+                      <th class="border border-slate-700 px-2 py-2 whitespace-nowrap">
                         <div>Έκπτ.</div>
                       </th>
-                      <th class="px-1.5 py-2 min-w-[55px] text-center">
+                      <th class="border border-slate-700 px-2 py-2 min-w-[60px]">
                         <div>Uni</div>
                         <select onchange="reqFilterUni = this.value; render();" class="${darkSelCls}">
                           <option value="ALL" ${reqFilterUni === 'ALL' ? 'selected' : ''}>Όλα</option>
@@ -2848,13 +2837,10 @@
                           <option value="NO" ${reqFilterUni === 'NO' ? 'selected' : ''}>ΟΧΙ</option>
                         </select>
                       </th>
-                      <th class="px-1.5 py-2 text-right">
-                        ${hasAnyFilter ? `<button onclick="resetRequestFilters()" title="Καθαρισμός φίλτρων" class="px-1.5 py-0.5 rounded bg-slate-700 hover:bg-red-700 text-white text-[10px]">↺</button>` : ''}
-                      </th>
                     </tr>
                   </thead>
                   <tbody>
-                    ${rowsHtml || '<tr><td colspan="15" class="text-center text-slate-400 py-8">Δεν βρέθηκαν αιτήματα με αυτά τα φίλτρα.</td></tr>'}
+                    ${rowsHtml || '<tr><td colspan="13" class="border border-slate-200 text-center text-slate-400 py-8">Δεν βρέθηκαν αιτήματα με αυτά τα φίλτρα.</td></tr>'}
                   </tbody>
                 </table>
               </div>
