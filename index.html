@@ -1025,6 +1025,23 @@
     let tutorLogsPeriodFilter = 'CURRENT';
     let startLessonMode = 'single';
     let dbNotifications = [];
+    let stavrosFeedState = {
+      loading: false,
+      error: '',
+      sourceFilter: 'ALL',
+      topic: 'markets',
+      search: '',
+      lastUpdated: null,
+      cache: {}
+    };
+
+    function isStavrosTutor() {
+      const t = tutors.find(x => x.id === currentTutorId);
+      if (!t) return false;
+      const combined = `${t.short_name || ''} ${t.full_name || ''} ${t.email || ''}`
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      return combined.includes('ΣΤΑΥΡΟΣ') || combined.includes('STAVROS');
+    }
 
     function getDismissedDynamicIds() {
       try { return JSON.parse(localStorage.getItem('proosi_dismissed_alerts') || '[]'); }
@@ -1314,7 +1331,7 @@
         sel.innerHTML = activeTutors.map(t => `<option value="${t.id}">${t.short_name}</option>`).join('');
         currentTutorId = userProfile.id;
         sel.value = currentTutorId;
-        sel.onchange = (e) => { currentTutorId = e.target.value; render(); };
+        sel.onchange = (e) => { currentTutorId = e.target.value; if (currentTab === 'tutor_markets' && !isStavrosTutor()) currentTab = 'active'; renderNav(); render(); };
 
         appMode = 'admin';
         currentTab = 'admin_cash';
@@ -1658,13 +1675,17 @@
 
     function renderNav() {
       const nav = document.getElementById('bottomNav');
+      const tutorTabs = [
+        { id: 'active', label: 'Ενεργά' },
+        { id: 'pending', label: 'Επιθυμίες' },
+        { id: 'tutor_schedule', label: '📅 Ημερολόγιο' },
+        { id: 'logs', label: 'Ώρες & Κέρδη' }
+      ];
+      if (appMode === 'tutor' && isStavrosTutor()) {
+        tutorTabs.push({ id: 'tutor_markets', label: '📈 Markets' });
+      }
       const tabs = appMode === 'tutor'
-        ? [
-            { id: 'active', label: 'Ενεργά' },
-            { id: 'pending', label: 'Επιθυμίες' },
-            { id: 'tutor_schedule', label: '📅 Ημερολόγιο' },
-            { id: 'logs', label: 'Ώρες & Κέρδη' }
-          ]
+        ? tutorTabs
         : [
             { id: 'admin_requests', label: 'Αιτήματα' },
             { id: 'admin_cash', label: 'Ταμείο' },
@@ -1677,7 +1698,7 @@
             { id: 'admin_guide', label: 'Οδηγός' }
           ];
 
-      const gridClass = tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-3 sm:grid-cols-9';
+      const gridClass = tabs.length === 4 ? 'grid-cols-4' : (tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-3 sm:grid-cols-9');
       nav.innerHTML = `<div class="max-w-5xl mx-auto grid ${gridClass} text-[10px] sm:text-[11px] font-medium">` +
         tabs.map(t => `
           <button onclick="setTab('${t.id}')" class="py-3 px-0.5 flex flex-col items-center gap-1 ${currentTab === t.id ? 'text-red-800 border-t-2 border-red-800 font-bold' : 'text-slate-500'}">
@@ -2578,6 +2599,16 @@
               ${upcomingHtml}
               ${pastHtml}
             </div>`;
+        }
+
+        else if (currentTab === 'tutor_markets') {
+          if (!isStavrosTutor()) {
+            currentTab = 'active';
+            renderNav();
+            render();
+            return;
+          }
+          renderStavrosMarketsDashboard(container);
         }
 
       }
@@ -7119,7 +7150,245 @@ Please consider the environment before printing this email.`;
       });
     }
 
-    checkSession();
+        // ================= STAVROS MARKETS DASHBOARD (BLOOMBERG & FT) =================
+    const STAVROS_FEED_TOPICS = {
+      markets: {
+        label: 'Markets & Headlines',
+        bloomberg: 'https://feeds.bloomberg.com/markets/news.rss',
+        ft: 'https://www.ft.com/markets?format=rss'
+      },
+      economics: {
+        label: 'Economics & Macro',
+        bloomberg: 'https://feeds.bloomberg.com/economics/news.rss',
+        ft: 'https://www.ft.com/world?format=rss'
+      },
+      companies: {
+        label: 'Companies & Wealth',
+        bloomberg: 'https://feeds.bloomberg.com/wealth/news.rss',
+        ft: 'https://www.ft.com/companies?format=rss'
+      }
+    };
+
+    function stripHtmlText(raw) {
+      if (!raw) return '';
+      const tmp = document.createElement('div');
+      tmp.innerHTML = raw;
+      return (tmp.textContent || tmp.innerText || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function escapeHtmlAttr(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function formatRelativeNewsTime(dateStr) {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return '';
+      const diffMin = Math.max(0, Math.floor((Date.now() - d.getTime()) / 60000));
+      if (diffMin < 1) return 'μόλις τώρα';
+      if (diffMin < 60) return `πριν ${diffMin} λ.`;
+      const diffHrs = Math.floor(diffMin / 60);
+      if (diffHrs < 24) return `πριν ${diffHrs} ώρ.`;
+      const diffDays = Math.floor(diffHrs / 24);
+      return `πριν ${diffDays} ημ.`;
+    }
+
+    async function fetchRssSource(rssUrl, sourceKey) {
+      // 1. Primary: rss2json
+      try {
+        const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.status === 'ok' && Array.isArray(data.items) && data.items.length) {
+            return data.items.slice(0, 15).map(item => ({
+              source: sourceKey,
+              title: stripHtmlText(item.title),
+              link: item.link || '#',
+              pubDate: item.pubDate || '',
+              ts: new Date(item.pubDate || 0).getTime() || 0,
+              summary: stripHtmlText(item.description || '').slice(0, 200)
+            }));
+          }
+        }
+      } catch (e) { /* fallback below */ }
+
+      // 2. Fallback: allorigins raw XML
+      try {
+        const res2 = await fetch(`https://api.allorigins.win/raw?url=${encodeURIComponent(rssUrl)}`);
+        if (res2.ok) {
+          const xmlText = await res2.text();
+          const doc = new DOMParser().parseFromString(xmlText, 'text/xml');
+          const nodes = Array.from(doc.querySelectorAll('item')).slice(0, 15);
+          if (nodes.length) {
+            return nodes.map(n => {
+              const pub = n.querySelector('pubDate')?.textContent || '';
+              return {
+                source: sourceKey,
+                title: stripHtmlText(n.querySelector('title')?.textContent || ''),
+                link: (n.querySelector('link')?.textContent || '#').trim(),
+                pubDate: pub,
+                ts: new Date(pub || 0).getTime() || 0,
+                summary: stripHtmlText(n.querySelector('description')?.textContent || '').slice(0, 200)
+              };
+            });
+          }
+        }
+      } catch (e) { /* ignore */ }
+
+      return [];
+    }
+
+    async function loadStavrosMarketsFeed(forceRefresh = false) {
+      const topic = stavrosFeedState.topic || 'markets';
+      const cached = stavrosFeedState.cache[topic];
+      const fiveMins = 5 * 60 * 1000;
+      if (!forceRefresh && cached && (Date.now() - cached.fetchedAt) < fiveMins) {
+        stavrosFeedState.loading = false;
+        stavrosFeedState.error = '';
+        stavrosFeedState.lastUpdated = cached.fetchedAt;
+        if (currentTab === 'tutor_markets') render();
+        return;
+      }
+
+      stavrosFeedState.loading = true;
+      stavrosFeedState.error = '';
+      if (currentTab === 'tutor_markets') render();
+
+      const cfg = STAVROS_FEED_TOPICS[topic] || STAVROS_FEED_TOPICS.markets;
+      try {
+        const [bbItems, ftItems] = await Promise.all([
+          fetchRssSource(cfg.bloomberg, 'BLOOMBERG'),
+          fetchRssSource(cfg.ft, 'FT')
+        ]);
+
+        const merged = [...bbItems, ...ftItems].sort((a, b) => b.ts - a.ts);
+        if (!merged.length) {
+          stavrosFeedState.error = 'Δεν ήταν δυνατή η φόρτωση των feeds αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο.';
+        } else {
+          stavrosFeedState.cache[topic] = {
+            items: merged,
+            bbCount: bbItems.length,
+            ftCount: ftItems.length,
+            fetchedAt: Date.now()
+          };
+          stavrosFeedState.lastUpdated = Date.now();
+        }
+      } catch (err) {
+        stavrosFeedState.error = 'Σφάλμα δικτύου κατά τη φόρτωση των ειδήσεων.';
+      } finally {
+        stavrosFeedState.loading = false;
+        if (currentTab === 'tutor_markets') render();
+      }
+    }
+
+    function renderStavrosArticleCard(item) {
+      const isFt = item.source === 'FT';
+      const badgeHtml = isFt
+        ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-[#FFF1E5] text-[#990F3D] border border-[#E6C7B2] tracking-wide">FINANCIAL TIMES</span>`
+        : `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-900 text-white tracking-wide">BLOOMBERG</span>`;
+      const relTime = formatRelativeNewsTime(item.pubDate);
+      const timeClock = item.ts ? new Date(item.ts).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' }) : '';
+
+      return `
+        <a href="${escapeHtmlAttr(item.link)}" target="_blank" rel="noopener noreferrer" class="block bg-white hover:bg-slate-50 rounded-xl p-3.5 border border-slate-200 hover:border-slate-300 shadow-sm transition group space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            ${badgeHtml}
+            <span class="text-[10px] font-semibold text-slate-400">${relTime}${timeClock ? ' • ' + timeClock : ''}</span>
+          </div>
+          <h4 class="font-bold text-sm text-slate-900 group-hover:text-red-800 leading-snug transition">${escapeHtmlAttr(item.title)}</h4>
+          ${item.summary ? `<p class="text-xs text-slate-500 leading-relaxed line-clamp-2">${escapeHtmlAttr(item.summary)}</p>` : ''}
+        </a>`;
+    }
+
+    function renderStavrosMarketsDashboard(container) {
+      const topic = stavrosFeedState.topic || 'markets';
+      const cached = stavrosFeedState.cache[topic];
+
+      if (!cached && !stavrosFeedState.loading && !stavrosFeedState.error) {
+        loadStavrosMarketsFeed(false);
+      }
+
+      const items = cached ? cached.items : [];
+      const q = (stavrosFeedState.search || '').trim().toLowerCase();
+      const filtered = items.filter(it => {
+        if (stavrosFeedState.sourceFilter !== 'ALL' && it.source !== stavrosFeedState.sourceFilter) return false;
+        if (q && !(`${it.title} ${it.summary}`.toLowerCase().includes(q))) return false;
+        return true;
+      });
+
+      const bbList = filtered.filter(it => it.source === 'BLOOMBERG');
+      const ftList = filtered.filter(it => it.source === 'FT');
+      const updatedStr = stavrosFeedState.lastUpdated
+        ? new Date(stavrosFeedState.lastUpdated).toLocaleTimeString('el-GR', { hour: '2-digit', minute: '2-digit' })
+        : '—';
+
+      const headerHtml = `
+        <div class="bg-slate-900 text-white rounded-2xl p-4 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base sm:text-lg font-extrabold tracking-wide">📈 Markets &amp; Finance Desk</h2>
+              <p class="text-[11px] text-slate-300">Live RSS Feed από Bloomberg &amp; Financial Times • Τελευταία ενημέρωση: ${updatedStr}</p>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <a href="https://www.bloomberg.com/markets" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-bold">Bloomberg ↗</a>
+              <a href="https://www.ft.com/markets" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-[#FFF1E5] text-[#990F3D] hover:opacity-90 text-[11px] font-extrabold">FT ↗</a>
+              <button onclick="loadStavrosMarketsFeed(true)" ${stavrosFeedState.loading ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-xs font-bold active:scale-95 transition disabled:opacity-50">
+                ${stavrosFeedState.loading ? '⏳ Φόρτωση...' : '🔄 Ανανέωση'}
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div class="flex gap-1 bg-slate-800 p-1 rounded-xl text-xs">
+              <button onclick="stavrosFeedState.sourceFilter='ALL'; render();" class="flex-1 py-1.5 rounded-lg font-bold transition ${stavrosFeedState.sourceFilter === 'ALL' ? 'bg-white text-slate-900' : 'text-slate-300 hover:text-white'}">Όλα (${filtered.length})</button>
+              <button onclick="stavrosFeedState.sourceFilter='BLOOMBERG'; render();" class="flex-1 py-1.5 rounded-lg font-bold transition ${stavrosFeedState.sourceFilter === 'BLOOMBERG' ? 'bg-white text-slate-900' : 'text-slate-300 hover:text-white'}">Bloomberg</button>
+              <button onclick="stavrosFeedState.sourceFilter='FT'; render();" class="flex-1 py-1.5 rounded-lg font-bold transition ${stavrosFeedState.sourceFilter === 'FT' ? 'bg-[#FFF1E5] text-[#990F3D]' : 'text-slate-300 hover:text-white'}">FT</button>
+            </div>
+            <select onchange="stavrosFeedState.topic=this.value; loadStavrosMarketsFeed(false);" class="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold outline-none">
+              ${Object.entries(STAVROS_FEED_TOPICS).map(([k, v]) => `<option value="${k}" ${topic === k ? 'selected' : ''}>${v.label}</option>`).join('')}
+            </select>
+            <input id="stavrosFeedSearch" type="text" value="${escapeHtmlAttr(stavrosFeedState.search)}" oninput="stavrosFeedState.search=this.value; render(); const el=document.getElementById('stavrosFeedSearch'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση (π.χ. Fed, ECB, oil, bonds)..." class="bg-slate-800 text-white placeholder-slate-400 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-amber-400" />
+          </div>
+        </div>`;
+
+      let bodyHtml = '';
+      if (stavrosFeedState.loading && !items.length) {
+        bodyHtml = `
+          <div class="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-2">
+            <p class="text-sm font-bold text-slate-700">⏳ Φόρτωση ειδήσεων από Bloomberg &amp; Financial Times...</p>
+          </div>`;
+      } else if (stavrosFeedState.error && !items.length) {
+        bodyHtml = `
+          <div class="bg-rose-50 rounded-2xl p-6 border border-rose-200 text-center space-y-3">
+            <p class="text-sm font-bold text-rose-800">${stavrosFeedState.error}</p>
+            <button onclick="loadStavrosMarketsFeed(true)" class="px-4 py-2 rounded-xl bg-red-800 text-white text-xs font-bold">🔄 Προσπάθεια ξανά</button>
+          </div>`;
+      } else if (stavrosFeedState.sourceFilter === 'ALL') {
+        bodyHtml = `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-slate-900">⬛ Bloomberg (${bbList.length})</span>
+              </div>
+              ${bbList.length ? bbList.map(renderStavrosArticleCard).join('') : '<p class="bg-white rounded-xl p-4 border border-slate-200 text-xs text-slate-400 text-center">Δεν βρέθηκαν άρθρα Bloomberg.</p>'}
+            </div>
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between px-1">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-[#990F3D]">🟧 Financial Times (${ftList.length})</span>
+              </div>
+              ${ftList.length ? ftList.map(renderStavrosArticleCard).join('') : '<p class="bg-white rounded-xl p-4 border border-slate-200 text-xs text-slate-400 text-center">Δεν βρέθηκαν άρθρα Financial Times.</p>'}
+            </div>
+          </div>`;
+      } else {
+        bodyHtml = `
+          <div class="space-y-2.5">
+            ${filtered.length ? filtered.map(renderStavrosArticleCard).join('') : '<p class="bg-white rounded-xl p-6 border border-slate-200 text-xs text-slate-400 text-center">Δεν βρέθηκαν άρθρα με αυτά τα κριτήρια.</p>'}
+          </div>`;
+      }
+
+      container.innerHTML = headerHtml + bodyHtml;
+    }
+
+checkSession();
   </script>
 </body>
 </html>
