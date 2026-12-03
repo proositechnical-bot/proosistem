@@ -1496,6 +1496,7 @@
           id: dynId,
           isDb: false,
           type: 'NO_CONTACT',
+          reqId: r.id,
           title: `🔴 Χωρίς επικοινωνία (${days} ημ.) — ${r.students?.last_name || ''} ${r.students?.first_name || ''}`,
           details: `${r.course_title_snapshot} • Καθηγητής: ${r.tutors?.short_name || r.alt_tutor_name || 'Χωρίς ανάθεση'}`,
           dateStr: r.request_date || ''
@@ -2674,7 +2675,8 @@
 
             const pendingBadge = r.status === 'ΕΚΚΡΕΜΕΣ'
               ? (alarm
-                  ? `<div class="text-[9px] font-extrabold text-red-700 bg-red-100 px-1 py-0.5 rounded mt-0.5 inline-block">🔴 ${days}ημ ALARM</div>`
+                  ? `<div class="text-[9px] font-extrabold text-red-700 bg-red-100 px-1.5 py-0.5 rounded mt-0.5 inline-block">🔴 ${days}ημ ALARM</div>
+                     <div class="mt-1"><button onclick="sendRequestMessage('${r.id}', true)" class="px-1.5 py-0.5 rounded border border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100 text-[9px] font-extrabold whitespace-nowrap" title="Αποστολή Kind Reminder στον καθηγητή">💜 Kind Reminder</button></div>`
                   : `<div class="text-[9px] text-amber-700 mt-0.5">⏳ ${days} ημ.</div>`)
               : '';
 
@@ -3071,6 +3073,7 @@
                       ${isIncome ? '+' : '-'}${p.amount}€
                     </div>
                     <button onclick="openEditPaymentModal('${p.id}')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία κίνησης">✏️</button>
+                    ${p.type === 'EXPENSE' ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή εξόδου">🗑️</button>` : ''}
                   </div>
                   ${p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : ''}
                 </div>
@@ -3717,7 +3720,10 @@
               </div>` : (n.type === 'BACKUP_REMINDER' ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 <button onclick="exportFullBackup()" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">📦 Λήψη Πλήρους Backup τώρα</button>
-              </div>` : '');
+              </div>` : (n.type === 'NO_CONTACT' && n.reqId ? `
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                <button onclick="sendRequestMessage('${n.reqId}', true)" class="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">💜 Αποστολή KIND REMINDER</button>
+              </div>` : ''));
             return `
             <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-start gap-3">
               <div class="space-y-1 min-w-0">
@@ -5383,10 +5389,11 @@ Please consider the environment before printing this email.`;
       return p;
     }
 
-    function sendRequestMessage(reqId) {
+    function sendRequestMessage(reqId, isReminder = false) {
       const r = requests.find(x => x.id === reqId);
       if (!r) return;
-      const text = buildRequestShareText(r);
+      const baseText = buildRequestShareText(r);
+      const text = isReminder ? `KIND REMINDER\n\n${baseText}` : baseText;
       const tutorObj = r.tutor_id ? tutors.find(t => t.id === r.tutor_id) : null;
       const rawPhone = tutorObj?.phone ? String(tutorObj.phone).trim() : '';
       const cleanPhone = rawPhone.replace(/[^0-9+]/g, '');
@@ -6373,6 +6380,18 @@ Please consider the environment before printing this email.`;
 
       closeModal('paymentModal');
       showToast(editId ? 'Η κίνηση ενημερώθηκε!' : 'Η οικονομική κίνηση καταχωρήθηκε!');
+      await loadAllData();
+      render();
+    }
+
+    async function deleteExpense(paymentId) {
+      const p = payments.find(x => x.id === paymentId);
+      if (!p) return;
+      const cat = getPaymentExpenseCategory(p);
+      if (!confirm(`Είσαι σίγουρος ότι θέλεις να διαγράψεις το έξοδο «${cat}» (${p.amount}€, ${p.payment_date || ''});`)) return;
+      const { error } = await db.from('payments').delete().eq('id', paymentId);
+      if (error) { alert('Σφάλμα διαγραφής: ' + error.message); return; }
+      showToast('Το έξοδο διαγράφηκε.');
       await loadAllData();
       render();
     }
