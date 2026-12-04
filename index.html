@@ -1441,10 +1441,11 @@
         });
       } catch (e) { /* ignore if table not yet created */ }
 
-      if (eventType === 'LOG_HOURS' && NTFY_TOPIC) {
+      if ((eventType === 'LOG_HOURS' || eventType === 'START_LESSON') && NTFY_TOPIC) {
         try {
+          const icon = eventType === 'START_LESSON' ? '🚀' : '📚';
           const cleanDetails = String(details || '').split('\n__EMAIL_JSON__:')[0].trim();
-          const msg = cleanDetails ? `📚 ${title}\n${cleanDetails}` : `📚 ${title}`;
+          const msg = cleanDetails ? `${icon} ${title}\n${cleanDetails}` : `${icon} ${title}`;
           fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
             method: 'POST',
             body: msg
