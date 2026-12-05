@@ -7235,24 +7235,57 @@ Please consider the environment before printing this email.`;
           key: 'XEIM',
           label: `ΧΕΙΜ ${y1Str}/${y2Str}`,
           periodDesc: `01/10/${y1} – ${isLeap ? '29' : '28'}/02/${y2}`,
+          activeDesc: `Ωφέλιμη: 01/11 – 10/01 (εκτός εορτών)`,
           start: new Date(y1, 9, 1),
-          end: new Date(y2, 1, isLeap ? 29 : 28, 23, 59, 59)
+          end: new Date(y2, 1, isLeap ? 29 : 28, 23, 59, 59),
+          activeStart: new Date(y1, 10, 1),
+          activeEnd: new Date(y2, 0, 10, 23, 59, 59),
+          holidayStart: new Date(y1, 11, 24),
+          holidayEnd: new Date(y2, 0, 4, 23, 59, 59)
         },
         {
           key: 'EAR',
           label: `ΕΑΡ ${y2Str}`,
           periodDesc: `01/03/${y2} – 30/06/${y2}`,
+          activeDesc: `Ωφέλιμη: 01/04 – 10/06 (εκτός Πάσχα)`,
           start: new Date(y2, 2, 1),
-          end: new Date(y2, 5, 30, 23, 59, 59)
+          end: new Date(y2, 5, 30, 23, 59, 59),
+          activeStart: new Date(y2, 3, 1),
+          activeEnd: new Date(y2, 5, 10, 23, 59, 59),
+          holidayStart: new Date(y2, 3, 15),
+          holidayEnd: new Date(y2, 3, 26, 23, 59, 59)
         },
         {
           key: 'EPAN',
           label: `ΕΠΑΝ ${y2Str}`,
           periodDesc: `01/07/${y2} – 30/09/${y2}`,
+          activeDesc: `Ωφέλιμη: 10/07 – 10/09 (εκτός 15αύγ.)`,
           start: new Date(y2, 6, 1),
-          end: new Date(y2, 8, 30, 23, 59, 59)
+          end: new Date(y2, 8, 30, 23, 59, 59),
+          activeStart: new Date(y2, 6, 10),
+          activeEnd: new Date(y2, 8, 10, 23, 59, 59),
+          holidayStart: new Date(y2, 7, 5),
+          holidayEnd: new Date(y2, 7, 20, 23, 59, 59)
         }
       ];
+    }
+
+    function computeActiveElapsedPct(now, s) {
+      const aStart = s.activeStart || s.start;
+      const aEnd = s.activeEnd || s.end;
+      if (now <= aStart) return 0;
+      if (now >= aEnd) return 1;
+      const hStart = s.holidayStart;
+      const hEnd = s.holidayEnd;
+      const overlap = (x1, x2, y1, y2) => {
+        if (!y1 || !y2) return 0;
+        const lo = Math.max(x1.getTime(), y1.getTime());
+        const hi = Math.min(x2.getTime(), y2.getTime());
+        return Math.max(0, hi - lo);
+      };
+      const totalActiveMs = Math.max(1, (aEnd - aStart) - overlap(aStart, aEnd, hStart, hEnd));
+      const elapsedActiveMs = Math.max(0, (now - aStart) - overlap(aStart, now, hStart, hEnd));
+      return Math.min(1, Math.max(0, elapsedActiveMs / totalActiveMs));
     }
 
     function computeSemesterActualAndBooked(semLabel) {
@@ -7310,10 +7343,9 @@ Please consider the environment before printing this email.`;
       const epanW = Math.max(0, Number(finModelState.epanWeight ?? 50)) / 100;
       const weightMap = { XEIM: 1.0, EAR: earW, EPAN: epanW };
 
-      // First pass: compute actual, booked, elapsed % and status for each semester
+      // First pass: compute actual, booked, active elapsed % and status for each semester
       const rows = sems.map(s => {
         const stats = computeSemesterActualAndBooked(s.label);
-        const totalMs = Math.max(1, s.end - s.start);
         let status = 'FUTURE';
         let elapsedPct = 0;
         if (now > s.end) {
@@ -7321,10 +7353,18 @@ Please consider the environment before printing this email.`;
           elapsedPct = 1;
         } else if (now >= s.start) {
           status = 'CURRENT';
-          elapsedPct = Math.min(1, Math.max(0, (now - s.start) / totalMs));
+          elapsedPct = computeActiveElapsedPct(now, s);
         }
         return { ...s, ...stats, status, elapsedPct };
       });
+
+      // Helper for current-semester projection using active period
+      const calcCurrentProj = (r) => {
+        if (r.elapsedPct >= 1) return Math.max(r.actualTurnover, r.bookedTurnover);
+        if (r.elapsedPct < 0.15) return Math.max(r.actualTurnover, r.bookedTurnover);
+        const runRate = +(r.actualTurnover / r.elapsedPct).toFixed(2);
+        return +Math.max(r.bookedTurnover, runRate).toFixed(2);
+      };
 
       // Determine normalized base (XEIM-equivalent) turnover from completed/current semesters
       let baseXeimEquiv = 0;
@@ -7332,9 +7372,7 @@ Please consider the environment before printing this email.`;
       if (xeimRow.status === 'PAST') {
         baseXeimEquiv = xeimRow.actualTurnover;
       } else if (xeimRow.status === 'CURRENT') {
-        const effElapsed = Math.max(0.15, xeimRow.elapsedPct);
-        const runRate = xeimRow.actualTurnover / effElapsed;
-        baseXeimEquiv = Math.max(xeimRow.bookedTurnover, runRate);
+        baseXeimEquiv = calcCurrentProj(xeimRow);
       } else {
         // Future academic year: look at previous academic year's projection as baseline if available
         const [y1Str] = acadYear.split('/');
@@ -7345,8 +7383,10 @@ Please consider the environment before printing this email.`;
           if (now > prevMeta.end) {
             baseXeimEquiv = prevXeim.actualTurnover;
           } else if (now >= prevMeta.start) {
-            const pe = Math.max(0.15, (now - prevMeta.start) / Math.max(1, prevMeta.end - prevMeta.start));
-            baseXeimEquiv = Math.max(prevXeim.bookedTurnover, prevXeim.actualTurnover / pe);
+            const pe = computeActiveElapsedPct(now, prevMeta);
+            baseXeimEquiv = (pe >= 0.15 && pe < 1)
+              ? Math.max(prevXeim.bookedTurnover, prevXeim.actualTurnover / pe)
+              : Math.max(prevXeim.actualTurnover, prevXeim.bookedTurnover);
           }
         }
       }
@@ -7358,8 +7398,7 @@ Please consider the environment before printing this email.`;
             baseXeimEquiv = r.actualTurnover / weightMap[r.key];
             break;
           } else if (r.status === 'CURRENT' && r.bookedTurnover > 0 && weightMap[r.key] > 0) {
-            const pe = Math.max(0.15, r.elapsedPct);
-            baseXeimEquiv = Math.max(r.bookedTurnover, r.actualTurnover / pe) / weightMap[r.key];
+            baseXeimEquiv = calcCurrentProj(r) / weightMap[r.key];
             break;
           }
         }
@@ -7371,12 +7410,19 @@ Please consider the environment before printing this email.`;
           r.projectedTurnover = r.actualTurnover;
           r.methodNote = 'Πραγματικό (ολοκληρώθηκε)';
         } else if (r.status === 'CURRENT') {
-          const effElapsed = Math.max(0.15, r.elapsedPct);
-          const runRate = +(r.actualTurnover / effElapsed).toFixed(2);
-          r.projectedTurnover = +Math.max(r.bookedTurnover, runRate).toFixed(2);
-          r.methodNote = runRate >= r.bookedTurnover
-            ? `Ρυθμός εξαμήνου (${Math.round(r.elapsedPct * 100)}% χρόνου)`
-            : 'Βάσει αναμενόμενων ωρών OK';
+          if (r.elapsedPct >= 1) {
+            r.projectedTurnover = +Math.max(r.actualTurnover, r.bookedTurnover).toFixed(2);
+            r.methodNote = 'Λήξη ωφέλιμης περιόδου (100%)';
+          } else if (r.elapsedPct < 0.15) {
+            r.projectedTurnover = +Math.max(r.actualTurnover, r.bookedTurnover).toFixed(2);
+            r.methodNote = 'Αρχή περιόδου (βάσει ενεργών OK)';
+          } else {
+            const runRate = +(r.actualTurnover / r.elapsedPct).toFixed(2);
+            r.projectedTurnover = +Math.max(r.bookedTurnover, runRate).toFixed(2);
+            r.methodNote = runRate >= r.bookedTurnover
+              ? `Ωφέλιμη περίοδος (${Math.round(r.elapsedPct * 100)}%)`
+              : 'Βάσει αναμενόμενων ωρών OK';
+          }
         } else {
           const estFromBase = +(baseXeimEquiv * weightMap[r.key]).toFixed(2);
           r.projectedTurnover = +Math.max(r.bookedTurnover, estFromBase).toFixed(2);
@@ -7792,7 +7838,10 @@ Please consider the environment before printing this email.`;
                   return `
                     <tr class="border-b border-slate-100 hover:bg-slate-50">
                       <td class="px-3 py-2 font-extrabold text-slate-900">${r.label}</td>
-                      <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${r.periodDesc}</td>
+                      <td class="px-3 py-2 text-slate-500 whitespace-nowrap">
+                        <div>${r.periodDesc}</div>
+                        ${r.activeDesc ? `<div class="text-[10px] text-slate-400">${r.activeDesc}</div>` : ''}
+                      </td>
                       <td class="px-3 py-2 whitespace-nowrap">${stBadge}</td>
                       <td class="px-3 py-2 text-right font-semibold">${fmtEur(r.actualTurnover)}</td>
                       <td class="px-3 py-2 text-right text-slate-600">${fmtEur(r.bookedTurnover)}</td>
