@@ -1035,6 +1035,37 @@
       cache: {}
     };
 
+    let finModelState = (() => {
+      const defaults = {
+        academicYear: null,
+        opex: 5500,
+        opexInvoicePct: 100,
+        tutorPct: 47.5,
+        cashShare: 50,
+        cashDiscount: 10,
+        taxRate: 22,
+        ownerPayMonthly: 200,
+        ownersCount: 2,
+        ownerMonths: 12,
+        earWeight: 100,
+        epanWeight: 50,
+        valMultiplier: 3.0,
+        valAssetFloor: 4000,
+        customTestRevenue: null
+      };
+      try {
+        const saved = JSON.parse(localStorage.getItem('proosi_fin_model_state') || '{}');
+        return { ...defaults, ...saved };
+      } catch {
+        return defaults;
+      }
+    })();
+    window._finModelChart = null;
+
+    function saveFinModelState() {
+      try { localStorage.setItem('proosi_fin_model_state', JSON.stringify(finModelState)); } catch {}
+    }
+
     function isStavrosTutor() {
       const t = tutors.find(x => x.id === currentTutorId);
       if (!t) return false;
@@ -1702,10 +1733,11 @@
             { id: 'admin_courses', label: 'Μαθήματα' },
             { id: 'admin_prices', label: 'Τιμές' },
             { id: 'admin_kpis', label: 'KPIs' },
+            { id: 'admin_fin_model', label: 'Οικ. Μοντέλο' },
             { id: 'admin_guide', label: 'Οδηγός' }
           ];
 
-      const gridClass = tabs.length === 4 ? 'grid-cols-4' : (tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-3 sm:grid-cols-9');
+      const gridClass = tabs.length === 4 ? 'grid-cols-4' : (tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-5 sm:grid-cols-10');
       nav.innerHTML = `<div class="max-w-5xl mx-auto grid ${gridClass} text-[10px] sm:text-[11px] font-medium">` +
         tabs.map(t => `
           <button onclick="setTab('${t.id}')" class="py-3 px-0.5 flex flex-col items-center gap-1 ${currentTab === t.id ? 'text-red-800 border-t-2 border-red-800 font-bold' : 'text-slate-500'}">
@@ -2000,7 +2032,7 @@
       const container = document.getElementById('content');
       const mainEl = document.getElementById('mainContainer');
       if (mainEl) {
-        const isWide = appMode === 'admin' && (currentTab === 'admin_requests' || currentTab === 'admin_courses' || currentTab === 'admin_kpis');
+        const isWide = appMode === 'admin' && (currentTab === 'admin_requests' || currentTab === 'admin_courses' || currentTab === 'admin_kpis' || currentTab === 'admin_fin_model');
         mainEl.className = isWide
           ? 'w-full max-w-[1600px] mx-auto px-2.5 sm:px-4 py-3 space-y-3'
           : 'max-w-5xl mx-auto p-4 space-y-4';
@@ -3635,6 +3667,10 @@
             </div>`;
 
           renderKpiCharts(kpiData);
+        }
+
+        else if (currentTab === 'admin_fin_model') {
+          renderFinModelTab(container);
         }
 
         else if (currentTab === 'admin_guide') {
@@ -7169,7 +7205,940 @@ Please consider the environment before printing this email.`;
       });
     }
 
-        // ================= STAVROS MARKETS DASHBOARD (BLOOMBERG & FT) =================
+            // ================= ΟΙΚΟΝΟΜΙΚΟ ΜΟΝΤΕΛΟ & ΕΤΗΣΙΑ ΠΡΟΒΟΛΗ =================
+    function getFinModelAcademicYears() {
+      const yrs = new Set(getAvailableAcademicYears());
+      const curSem = inferSemesterFromDate(new Date().toISOString().slice(0, 10));
+      const curYr = getAcademicYearFromSemester(curSem);
+      yrs.add(curYr);
+      const startNum = Number(curYr.split('/')[0] || 26);
+      // Ensure 26/27 and next 3 academic years are always available
+      [26, startNum, startNum + 1, startNum + 2].forEach(y => {
+        const y1 = String(y).padStart(2, '0');
+        const y2 = String(y + 1).padStart(2, '0');
+        yrs.add(`${y1}/${y2}`);
+      });
+      requests.forEach(r => {
+        const s = getRecordSemester(r);
+        if (!s.startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ')) yrs.add(getAcademicYearFromSemester(s));
+      });
+      return Array.from(yrs).sort((a, b) => Number(a.split('/')[0]) - Number(b.split('/')[0]));
+    }
+
+    function getAcademicYearSemestersMeta(acadYear) {
+      const [y1Str, y2Str] = String(acadYear || '26/27').split('/');
+      const y1 = 2000 + Number(y1Str);
+      const y2 = 2000 + Number(y2Str);
+      const isLeap = (y2 % 4 === 0 && (y2 % 100 !== 0 || y2 % 400 === 0));
+      return [
+        {
+          key: 'XEIM',
+          label: `ΧΕΙΜ ${y1Str}/${y2Str}`,
+          periodDesc: `01/10/${y1} – ${isLeap ? '29' : '28'}/02/${y2}`,
+          start: new Date(y1, 9, 1),
+          end: new Date(y2, 1, isLeap ? 29 : 28, 23, 59, 59)
+        },
+        {
+          key: 'EAR',
+          label: `ΕΑΡ ${y2Str}`,
+          periodDesc: `01/03/${y2} – 30/06/${y2}`,
+          start: new Date(y2, 2, 1),
+          end: new Date(y2, 5, 30, 23, 59, 59)
+        },
+        {
+          key: 'EPAN',
+          label: `ΕΠΑΝ ${y2Str}`,
+          periodDesc: `01/07/${y2} – 30/09/${y2}`,
+          start: new Date(y2, 6, 1),
+          end: new Date(y2, 8, 30, 23, 59, 59)
+        }
+      ];
+    }
+
+    function computeSemesterActualAndBooked(semLabel) {
+      const periodVal = 'SEM:' + semLabel;
+      const semReqs = requests.filter(r => matchesPeriod(r, periodVal));
+      const semLogs = logs.filter(l => matchesPeriod(l, periodVal));
+      const semPays = payments.filter(p => matchesPeriod(p, periodVal));
+
+      const upfront = semReqs.filter(r => r.status !== 'ΑΚΥΡΩΘΗΚΕ').reduce((s, r) => s + Number(r.upfront_charge || 0), 0);
+      const hourly = semLogs.reduce((s, l) => s + Number(l.total_charge || 0), 0);
+      const actualTurnover = +(upfront + hourly).toFixed(2);
+
+      let remExpectedTurnover = 0;
+      semReqs.filter(r => r.status === 'OK').forEach(r => {
+        const used = getUsedHoursForRequest(r.id);
+        const pkgHrs = Number(r.package_hours || 0);
+        const expHrs = Number(r.expected_hours || 0);
+        const targetHrs = pkgHrs > 0 ? Math.max(used, pkgHrs) : (expHrs > 0 ? Math.max(used, expHrs) : used);
+        const remHrs = Math.max(0, +(targetHrs - used).toFixed(2));
+        if (remHrs <= 0) return;
+        let addTurn = 0;
+        if (pkgHrs > 0) {
+          addTurn = Math.max(0, (used + remHrs) - Math.max(used, pkgHrs)) * 25;
+        } else {
+          const sRate = r.student_hourly_rate != null ? Number(r.student_hourly_rate) : 30;
+          const disc = Math.min(100, Math.max(0, Number(r.special_discount || 0)));
+          addTurn = +(remHrs * sRate * (1 - disc / 100)).toFixed(2);
+        }
+        remExpectedTurnover = +(remExpectedTurnover + addTurn).toFixed(2);
+      });
+
+      const bookedTurnover = +(actualTurnover + remExpectedTurnover).toFixed(2);
+      const opExpenses = +semPays.filter(p => p.type === 'EXPENSE').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const opExpensesInvoiced = +semPays.filter(p => p.type === 'EXPENSE' && p.has_invoice).reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const tutorCost = +semLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
+      const cashReceipts = +semPays.filter(p => p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const allStudentPays = +semPays.filter(p => p.type === 'STUDENT_PAYMENT').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+
+      return {
+        actualTurnover,
+        bookedTurnover,
+        opExpenses,
+        opExpensesInvoiced,
+        tutorCost,
+        cashReceipts,
+        allStudentPays,
+        reqCount: semReqs.length
+      };
+    }
+
+    function computeAcademicYearProjection(acadYear) {
+      const now = new Date();
+      const sems = getAcademicYearSemestersMeta(acadYear);
+      const earW = Math.max(0, Number(finModelState.earWeight ?? 100)) / 100;
+      const epanW = Math.max(0, Number(finModelState.epanWeight ?? 50)) / 100;
+      const weightMap = { XEIM: 1.0, EAR: earW, EPAN: epanW };
+
+      // First pass: compute actual, booked, elapsed % and status for each semester
+      const rows = sems.map(s => {
+        const stats = computeSemesterActualAndBooked(s.label);
+        const totalMs = Math.max(1, s.end - s.start);
+        let status = 'FUTURE';
+        let elapsedPct = 0;
+        if (now > s.end) {
+          status = 'PAST';
+          elapsedPct = 1;
+        } else if (now >= s.start) {
+          status = 'CURRENT';
+          elapsedPct = Math.min(1, Math.max(0, (now - s.start) / totalMs));
+        }
+        return { ...s, ...stats, status, elapsedPct };
+      });
+
+      // Determine normalized base (XEIM-equivalent) turnover from completed/current semesters
+      let baseXeimEquiv = 0;
+      const xeimRow = rows[0];
+      if (xeimRow.status === 'PAST') {
+        baseXeimEquiv = xeimRow.actualTurnover;
+      } else if (xeimRow.status === 'CURRENT') {
+        const effElapsed = Math.max(0.15, xeimRow.elapsedPct);
+        const runRate = xeimRow.actualTurnover / effElapsed;
+        baseXeimEquiv = Math.max(xeimRow.bookedTurnover, runRate);
+      } else {
+        // Future academic year: look at previous academic year's projection as baseline if available
+        const [y1Str] = acadYear.split('/');
+        const prevY1 = Number(y1Str) - 1;
+        if (prevY1 >= 25) {
+          const prevXeim = computeSemesterActualAndBooked(`ΧΕΙΜ ${String(prevY1).padStart(2, '0')}/${y1Str}`);
+          const prevMeta = getAcademicYearSemestersMeta(`${String(prevY1).padStart(2, '0')}/${y1Str}`)[0];
+          if (now > prevMeta.end) {
+            baseXeimEquiv = prevXeim.actualTurnover;
+          } else if (now >= prevMeta.start) {
+            const pe = Math.max(0.15, (now - prevMeta.start) / Math.max(1, prevMeta.end - prevMeta.start));
+            baseXeimEquiv = Math.max(prevXeim.bookedTurnover, prevXeim.actualTurnover / pe);
+          }
+        }
+      }
+
+      // If XEIM had 0, try EAR or EPAN if current/past
+      if (baseXeimEquiv <= 0) {
+        for (const r of rows) {
+          if (r.status === 'PAST' && r.actualTurnover > 0 && weightMap[r.key] > 0) {
+            baseXeimEquiv = r.actualTurnover / weightMap[r.key];
+            break;
+          } else if (r.status === 'CURRENT' && r.bookedTurnover > 0 && weightMap[r.key] > 0) {
+            const pe = Math.max(0.15, r.elapsedPct);
+            baseXeimEquiv = Math.max(r.bookedTurnover, r.actualTurnover / pe) / weightMap[r.key];
+            break;
+          }
+        }
+      }
+
+      // Second pass: assign projectedTurnover per semester
+      rows.forEach(r => {
+        if (r.status === 'PAST') {
+          r.projectedTurnover = r.actualTurnover;
+          r.methodNote = 'Πραγματικό (ολοκληρώθηκε)';
+        } else if (r.status === 'CURRENT') {
+          const effElapsed = Math.max(0.15, r.elapsedPct);
+          const runRate = +(r.actualTurnover / effElapsed).toFixed(2);
+          r.projectedTurnover = +Math.max(r.bookedTurnover, runRate).toFixed(2);
+          r.methodNote = runRate >= r.bookedTurnover
+            ? `Ρυθμός εξαμήνου (${Math.round(r.elapsedPct * 100)}% χρόνου)`
+            : 'Βάσει αναμενόμενων ωρών OK';
+        } else {
+          const estFromBase = +(baseXeimEquiv * weightMap[r.key]).toFixed(2);
+          r.projectedTurnover = +Math.max(r.bookedTurnover, estFromBase).toFixed(2);
+          r.methodNote = r.bookedTurnover > estFromBase
+            ? 'Βάσει ήδη καταχωρημένων'
+            : `${Math.round(weightMap[r.key] * 100)}% του ΧΕΙΜ`;
+        }
+      });
+
+      const totalActual = +rows.reduce((s, r) => s + r.actualTurnover, 0).toFixed(2);
+      const totalBooked = +rows.reduce((s, r) => s + r.bookedTurnover, 0).toFixed(2);
+      const totalProjected = +rows.reduce((s, r) => s + r.projectedTurnover, 0).toFixed(2);
+      const totalOpexActual = +rows.reduce((s, r) => s + r.opExpenses, 0).toFixed(2);
+      const totalOpexInvActual = +rows.reduce((s, r) => s + r.opExpensesInvoiced, 0).toFixed(2);
+      const totalTutorActual = +rows.reduce((s, r) => s + r.tutorCost, 0).toFixed(2);
+      const totalCashPays = +rows.reduce((s, r) => s + r.cashReceipts, 0).toFixed(2);
+      const totalAllPays = +rows.reduce((s, r) => s + r.allStudentPays, 0).toFixed(2);
+
+      // Academic year elapsed fraction (Oct 1 to Sep 30)
+      const yrStart = rows[0].start;
+      const yrEnd = rows[2].end;
+      const yrElapsedPct = now <= yrStart ? 0 : (now >= yrEnd ? 1 : (now - yrStart) / (yrEnd - yrStart));
+
+      return {
+        acadYear,
+        rows,
+        totalActual,
+        totalBooked,
+        totalProjected,
+        totalOpexActual,
+        totalOpexInvActual,
+        totalTutorActual,
+        totalCashPays,
+        totalAllPays,
+        yrElapsedPct
+      };
+    }
+
+    function calcFinModelMetrics(revenue, st) {
+      const R = Math.max(0, Number(revenue || 0));
+      const opex = Math.max(0, Number(st.opex || 0));
+      const invPct = Math.min(100, Math.max(0, Number(st.opexInvoicePct ?? 100))) / 100;
+      const opexInv = opex * invPct;
+      const tutorPct = Math.min(100, Math.max(0, Number(st.tutorPct || 0))) / 100;
+      const cashShare = Math.min(100, Math.max(0, Number(st.cashShare || 0))) / 100;
+      const receiptShare = 1 - cashShare;
+      const cashDisc = Math.min(100, Math.max(0, Number(st.cashDiscount || 0))) / 100;
+      const taxRate = Math.min(100, Math.max(0, Number(st.taxRate || 0))) / 100;
+      const ownerPay = Math.max(0, Number(st.ownerPayMonthly || 0)) * Math.max(0, Number(st.ownersCount || 0)) * Math.max(0, Number(st.ownerMonths || 0));
+
+      const effColl = 1 - cashShare * cashDisc;
+      const cm = effColl - tutorPct;
+
+      const bankIn = +(R * receiptShare).toFixed(2);
+      const cashBoxIn = +(R * cashShare * (1 - cashDisc)).toFixed(2);
+      const cashIn = +(bankIn + cashBoxIn).toFixed(2);
+      const tutorsCost = +(R * tutorPct).toFixed(2);
+      const taxableBase = Math.max(0, +(bankIn - opexInv).toFixed(2));
+      const tax = +(taxableBase * taxRate).toFixed(2);
+      const netBeforeOwners = +(cashIn - tutorsCost - opex - tax).toFixed(2);
+      const netProfit = +(netBeforeOwners - ownerPay).toFixed(2);
+      const marginPct = R > 0 ? +(netProfit / R * 100).toFixed(1) : 0;
+
+      const bankAfterOpexTax = +(bankIn - opex - tax).toFixed(2);
+      const cashAfterOwners = +(cashBoxIn - ownerPay).toFixed(2);
+
+      const valMult = Math.max(0.5, Number(st.valMultiplier ?? 3.0));
+      const assetFloor = Math.max(0, Number(st.valAssetFloor ?? 4000));
+      const valEarningsRaw = Math.max(0, netProfit) * valMult;
+      const valSdeRaw = Math.max(0, netBeforeOwners) * valMult;
+      const estValuation = Math.round(Math.max(assetFloor, valEarningsRaw));
+      const estValuationSde = Math.round(Math.max(assetFloor, valSdeRaw));
+      const isFloorDriven = valEarningsRaw < assetFloor;
+
+      return {
+        revenue: R,
+        effColl,
+        cm,
+        bankIn,
+        cashBoxIn,
+        cashIn,
+        tutorsCost,
+        opex,
+        opexInv,
+        taxableBase,
+        tax,
+        ownerPay,
+        netBeforeOwners,
+        netProfit,
+        marginPct,
+        bankAfterOpexTax,
+        cashAfterOwners,
+        valMult,
+        assetFloor,
+        estValuation,
+        estValuationSde,
+        isFloorDriven
+      };
+    }
+
+    function calcFinModelBreakEven(st, ownerPayOverride = null, targetMargin = 0, includeTax = true) {
+      const opex = Math.max(0, Number(st.opex || 0));
+      const invPct = Math.min(100, Math.max(0, Number(st.opexInvoicePct ?? 100))) / 100;
+      const opexInv = opex * invPct;
+      const tutorPct = Math.min(100, Math.max(0, Number(st.tutorPct || 0))) / 100;
+      const cashShare = Math.min(100, Math.max(0, Number(st.cashShare || 0))) / 100;
+      const receiptShare = 1 - cashShare;
+      const cashDisc = Math.min(100, Math.max(0, Number(st.cashDiscount || 0))) / 100;
+      const taxRate = Math.min(100, Math.max(0, Number(st.taxRate || 0))) / 100;
+      const ownerPay = ownerPayOverride !== null
+        ? ownerPayOverride
+        : (Math.max(0, Number(st.ownerPayMonthly || 0)) * Math.max(0, Number(st.ownersCount || 0)) * Math.max(0, Number(st.ownerMonths || 0)));
+
+      const cm = (1 - cashShare * cashDisc) - tutorPct;
+      if (!includeTax || receiptShare <= 0 || taxRate <= 0) {
+        const denom = cm - targetMargin;
+        return denom > 0.0001 ? Math.round((opex + ownerPay) / denom) : null;
+      }
+
+      const rThresh = opexInv / receiptShare;
+      const netAtThresh = (cm - targetMargin) * rThresh - opex - ownerPay;
+      if (netAtThresh >= 0) {
+        const denom = cm - targetMargin;
+        return denom > 0.0001 ? Math.round((opex + ownerPay) / denom) : null;
+      } else {
+        const denom = cm - receiptShare * taxRate - targetMargin;
+        return denom > 0.0001 ? Math.round((opex - opexInv * taxRate + ownerPay) / denom) : null;
+      }
+    }
+
+    function syncFinModelFromActuals() {
+      const yr = finModelState.academicYear || getAcademicYearFromSemester(inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
+      const proj = computeAcademicYearProjection(yr);
+
+      if (proj.totalOpexActual > 0) {
+        const effYr = Math.max(0.20, proj.yrElapsedPct || 0.25);
+        finModelState.opex = Math.round((proj.totalOpexActual / effYr) / 100) * 100;
+        finModelState.opexInvoicePct = Math.round((proj.totalOpexInvActual / proj.totalOpexActual) * 100);
+      }
+      if (proj.totalActual > 0 && proj.totalTutorActual > 0) {
+        finModelState.tutorPct = Math.min(70, Math.max(30, +(proj.totalTutorActual / proj.totalActual * 100).toFixed(1)));
+      }
+      if (proj.totalAllPays > 0) {
+        finModelState.cashShare = Math.round((proj.totalCashPays / proj.totalAllPays) * 100);
+      }
+      finModelState.customTestRevenue = null;
+      saveFinModelState();
+      showToast(`Οι παραδοχές ενημερώθηκαν από τα πραγματικά στοιχεία του έτους ${yr}!`);
+      render();
+    }
+
+    function onFinModelInput(key, val) {
+      if (key === 'academicYear') {
+        finModelState.academicYear = val;
+        finModelState.customTestRevenue = null;
+        saveFinModelState();
+        render();
+        return;
+      }
+      if (key === 'customTestRevenue') {
+        finModelState.customTestRevenue = val === '' ? null : Number(val);
+      } else {
+        finModelState[key] = Number(val);
+      }
+      saveFinModelState();
+      updateFinModelDynamicAreas();
+    }
+
+    function renderFinModelTab(container) {
+      const availYears = getFinModelAcademicYears();
+      const defaultYr = getAcademicYearFromSemester(inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
+      if (!finModelState.academicYear || !availYears.includes(finModelState.academicYear)) {
+        finModelState.academicYear = availYears.includes('26/27') ? '26/27' : defaultYr;
+      }
+      const st = finModelState;
+      const yr = st.academicYear;
+      const proj = computeAcademicYearProjection(yr);
+      const testRevVal = st.customTestRevenue !== null ? st.customTestRevenue : Math.round(proj.totalProjected);
+
+      container.innerHTML = `
+        <!-- Toolbar (No Print) -->
+        <div class="no-print bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-xs font-bold text-slate-700">Ακαδημαϊκό Έτος (ΧΕΙΜ → ΕΑΡ → ΕΠΑΝ):</span>
+            <select onchange="onFinModelInput('academicYear', this.value)" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 outline-none">
+              ${availYears.map(y => {
+                const [a, b] = y.split('/');
+                return `<option value="${y}" ${y === yr ? 'selected' : ''}>Έτος ${y} (ΧΕΙΜ ${a}/${b} • ΕΑΡ ${b} • ΕΠΑΝ ${b})</option>`;
+              }).join('')}
+            </select>
+          </div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <button onclick="syncFinModelFromActuals()" class="bg-slate-800 hover:bg-slate-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+              🔄 Φόρτωση από Πραγματικά
+            </button>
+            <button onclick="window.print()" class="bg-red-800 hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+              🖨️ PDF / Εκτύπωση
+            </button>
+            <button onclick="exportFinModelExcel()" class="bg-emerald-700 hover:bg-emerald-600 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+              📥 Λήψη Excel (.xlsx)
+            </button>
+          </div>
+        </div>
+
+        <!-- Header Banner -->
+        <div class="kpi-card bg-red-800 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div class="flex items-center gap-3">
+            <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-12 h-12 rounded-2xl object-contain bg-white p-1 shadow-sm" />
+            <div>
+              <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">ΠΡΟΩΣΗ — ΟΙΚΟΝΟΜΙΚΟ ΜΟΝΤΕΛΟ &amp; ΕΤΗΣΙΑ ΠΡΟΒΟΛΗ</h2>
+              <p class="text-xs text-red-100 mt-0.5">Ακαδημαϊκό Έτος <strong>${yr}</strong> (ΧΕΙΜ → ΕΑΡ → ΕΠΑΝ) • Επεξεργάσιμες παραδοχές &amp; Break-Even</p>
+            </div>
+          </div>
+          <div id="fmBannerRight" class="text-right"></div>
+        </div>
+
+        <!-- 1. Projected Annual Turnover based on Reality -->
+        <div id="fmProjectionSection" class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3"></div>
+
+        <!-- 2. Editable Assumptions (Left) + Break-Even & Liquidity (Right) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="kpi-card lg:col-span-5 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">2. Επεξεργάσιμες Παραδοχές</h3>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Μπλε = Επεξεργάσιμα</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Λειτουργικά Έξοδα (€/έτος)</label>
+                <input type="number" step="100" min="0" value="${st.opex}" oninput="onFinModelInput('opex', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">% Εξόδων με Τιμολόγιο</label>
+                <input type="number" step="5" min="0" max="100" value="${st.opexInvoicePct}" oninput="onFinModelInput('opexInvoicePct', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Αμοιβές Καθηγητών (%)</label>
+                <input type="number" step="0.5" min="0" max="90" value="${st.tutorPct}" oninput="onFinModelInput('tutorPct', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Έσοδα με Μετρητά (%)</label>
+                <input type="number" step="5" min="0" max="100" value="${st.cashShare}" oninput="onFinModelInput('cashShare', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Έκπτωση Μετρητών (%)</label>
+                <input type="number" step="1" min="0" max="50" value="${st.cashDiscount}" oninput="onFinModelInput('cashDiscount', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Φόρος Εισοδήματος (%)</label>
+                <input type="number" step="1" min="0" max="50" value="${st.taxRate}" oninput="onFinModelInput('taxRate', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Αμοιβή/Ιδιοκτήτη (€/μήνα)</label>
+                <input type="number" step="50" min="0" value="${st.ownerPayMonthly}" oninput="onFinModelInput('ownerPayMonthly', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+              </div>
+              <div class="grid grid-cols-2 gap-1.5">
+                <div>
+                  <label class="font-semibold text-slate-600 block mb-1">Ιδιοκτήτες</label>
+                  <input type="number" step="1" min="0" max="10" value="${st.ownersCount}" oninput="onFinModelInput('ownersCount', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-2.5 py-2 outline-none focus:border-red-800" />
+                </div>
+                <div>
+                  <label class="font-semibold text-slate-600 block mb-1">Μήνες</label>
+                  <input type="number" step="1" min="0" max="12" value="${st.ownerMonths}" oninput="onFinModelInput('ownerMonths', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-2.5 py-2 outline-none focus:border-red-800" />
+                </div>
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Βάρος ΕΑΡ (% του ΧΕΙΜ)</label>
+                <input type="number" step="5" min="0" max="200" value="${st.earWeight}" oninput="onFinModelInput('earWeight', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-1.5 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Βάρος ΕΠΑΝ (% του ΧΕΙΜ)</label>
+                <input type="number" step="5" min="0" max="200" value="${st.epanWeight}" oninput="onFinModelInput('epanWeight', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-1.5 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Πολλαπλασιαστής Αξίας (x)</label>
+                <input type="number" step="0.5" min="1" max="8" value="${st.valMultiplier}" oninput="onFinModelInput('valMultiplier', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-1.5 outline-none focus:border-red-800" />
+              </div>
+              <div>
+                <label class="font-semibold text-slate-600 block mb-1">Ελάχιστη Αξία App/Site (€)</label>
+                <input type="number" step="500" min="0" value="${st.valAssetFloor}" oninput="onFinModelInput('valAssetFloor', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-1.5 outline-none focus:border-red-800" />
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 text-xs">
+              <div class="flex items-center justify-between mb-1">
+                <label class="font-bold text-slate-700">Δοκιμαστικός Ετήσιος Τζίρος (€)</label>
+                <button type="button" onclick="finModelState.customTestRevenue=null; saveFinModelState(); render();" class="text-[10px] font-bold text-red-800 underline">Χρήση Projected</button>
+              </div>
+              <input id="fmCustomRevInput" type="number" step="1000" min="0" value="${testRevVal}" oninput="onFinModelInput('customTestRevenue', this.value)" class="w-full border border-blue-300 bg-blue-50/60 text-blue-900 font-extrabold rounded-xl px-3 py-2 outline-none focus:border-red-800" />
+            </div>
+
+            <div id="fmUnitSummary" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs space-y-1"></div>
+          </div>
+
+          <div id="fmBreakEvenSection" class="kpi-card lg:col-span-7 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3"></div>
+        </div>
+
+        <!-- 3. Revenue Tiers P&L + Chart -->
+        <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">4. Ανάλυση Κλιμακίων Τζίρου (P&amp;L) &amp; Γράφημα Κερδοφορίας</h3>
+          <div class="h-64"><canvas id="fmProfitChart"></canvas></div>
+          <div id="fmPnlTableWrap" class="overflow-x-auto"></div>
+        </div>
+
+        <!-- 4. Valuation -->
+        <div id="fmValuationSection" class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3"></div>
+      `;
+
+      updateFinModelDynamicAreas();
+    }
+
+    function updateFinModelDynamicAreas() {
+      const st = finModelState;
+      const yr = st.academicYear;
+      const proj = computeAcademicYearProjection(yr);
+      const activeTestRev = st.customTestRevenue !== null ? Math.max(0, Number(st.customTestRevenue)) : proj.totalProjected;
+
+      const projMetrics = calcFinModelMetrics(proj.totalProjected, st);
+      const testMetrics = calcFinModelMetrics(activeTestRev, st);
+
+      const be0 = calcFinModelBreakEven(st, 0, 0, true);
+      const bePre = calcFinModelBreakEven(st, null, 0, false);
+      const bePost = calcFinModelBreakEven(st, null, 0, true);
+      const tgt10 = calcFinModelBreakEven(st, null, 0.10, true);
+      const tgt15 = calcFinModelBreakEven(st, null, 0.15, true);
+      const tgt20 = calcFinModelBreakEven(st, null, 0.20, true);
+
+      const fmtEur = v => v == null ? '—' : `${Math.round(v).toLocaleString('el-GR')} €`;
+      const fmtEurSign = v => `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString('el-GR')} €`;
+
+      // Banner right
+      const bannerR = document.getElementById('fmBannerRight');
+      if (bannerR) {
+        bannerR.innerHTML = `
+          <p class="text-[11px] text-red-200">Projected Ετήσιος Τζίρος (${yr})</p>
+          <p class="text-2xl font-extrabold">${fmtEur(proj.totalProjected)} <span class="text-xs font-bold ${projMetrics.netProfit >= 0 ? 'text-emerald-200' : 'text-amber-200'}">(${fmtEurSign(projMetrics.netProfit)} καθαρά)</span></p>`;
+      }
+
+      // Unit summary
+      const unitEl = document.getElementById('fmUnitSummary');
+      if (unitEl) {
+        unitEl.innerHTML = `
+          <div class="flex justify-between"><span class="text-slate-600">Πραγματική είσπραξη (% τζίρου):</span><strong>${(projMetrics.effColl * 100).toFixed(1)}%</strong></div>
+          <div class="flex justify-between"><span class="text-slate-600">Μικτό περιθώριο (προ φόρου &amp; παγίων):</span><strong>${(projMetrics.cm * 100).toFixed(1)}%</strong></div>
+          <div class="flex justify-between"><span class="text-slate-600">Ετήσιες αμοιβές ιδιοκτητών (ανεπίσημες):</span><strong class="text-red-800">${fmtEur(projMetrics.ownerPay)}</strong></div>`;
+      }
+
+      // Section 1: Academic Year Projection
+      const projEl = document.getElementById('fmProjectionSection');
+      if (projEl) {
+        const diffFromBe = bePost != null ? Math.round(proj.totalProjected - bePost) : null;
+        projEl.innerHTML = `
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">1. Ετήσια Προβολή Τζίρου βάσει Πραγματικότητας (Έτος ${yr})</h3>
+              <p class="text-[11px] text-slate-500">Υπολογίζεται αυτόματα από ΧΕΙΜ → ΕΑΡ → ΕΠΑΝ συνδυάζοντας πραγματικό τζίρο, αναμενόμενες ώρες ενεργών μαθημάτων και ρυθμό εξαμήνου.</p>
+            </div>
+            <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200">Πρόοδος Έτους: ${Math.round(proj.yrElapsedPct * 100)}%</span>
+          </div>
+
+          <div class="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <p class="text-[11px] text-slate-500 font-semibold">Πραγματικός Τζίρος έως σήμερα</p>
+              <p class="text-lg font-extrabold text-slate-900 mt-0.5">${fmtEur(proj.totalActual)}</p>
+              <p class="text-[10px] text-slate-500">Με ενεργά OK: ${fmtEur(proj.totalBooked)}</p>
+            </div>
+            <div class="bg-red-50/70 border border-red-200 rounded-xl p-3">
+              <p class="text-[11px] text-red-900 font-semibold">Projected Ετήσιος Τζίρος</p>
+              <p class="text-lg font-extrabold text-red-800 mt-0.5">${fmtEur(proj.totalProjected)}</p>
+              <p class="text-[10px] text-red-800/80">Μ.Ο.: ${fmtEur(proj.totalProjected / 12)} / μήνα</p>
+            </div>
+            <div class="${projMetrics.netProfit >= 0 ? 'bg-emerald-50/70 border-emerald-200' : 'bg-rose-50/70 border-rose-200'} border rounded-xl p-3">
+              <p class="text-[11px] ${projMetrics.netProfit >= 0 ? 'text-emerald-900' : 'text-rose-900'} font-semibold">Projected Καθαρό Κέρδος</p>
+              <p class="text-lg font-extrabold ${projMetrics.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'} mt-0.5">${fmtEurSign(projMetrics.netProfit)}</p>
+              <p class="text-[10px] text-slate-600">Περιθώριο: ${projMetrics.marginPct}% (μετά αμοιβών &amp; φόρου)</p>
+            </div>
+            <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+              <p class="text-[11px] text-amber-900 font-semibold">Απόσταση από Break-Even</p>
+              <p class="text-lg font-extrabold ${diffFromBe !== null && diffFromBe >= 0 ? 'text-emerald-700' : 'text-amber-800'} mt-0.5">${diffFromBe !== null ? fmtEurSign(diffFromBe) : '—'}</p>
+              <p class="text-[10px] text-amber-900/80">Break-Even: ${fmtEur(bePost)}</p>
+            </div>
+            <div class="col-span-2 lg:col-span-1 bg-indigo-50/80 border border-indigo-200 rounded-xl p-3">
+              <p class="text-[11px] text-indigo-900 font-semibold">💎 Εκτιμώμενη Αξία Επιχείρησης</p>
+              <p class="text-lg font-extrabold text-indigo-800 mt-0.5">${fmtEur(projMetrics.estValuation)}</p>
+              <p class="text-[10px] text-indigo-800/80">${projMetrics.isFloorDriven ? 'Αξία υποδομής (App/Site)' : `${projMetrics.valMult.toFixed(1)}x κέρδη`} • SDE: ${fmtEur(projMetrics.estValuationSde)}</p>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse border border-slate-200">
+              <thead class="bg-slate-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="px-3 py-2">Εξάμηνο</th>
+                  <th class="px-3 py-2">Διάστημα</th>
+                  <th class="px-3 py-2">Κατάσταση</th>
+                  <th class="px-3 py-2 text-right">Πραγματικός Τζίρος</th>
+                  <th class="px-3 py-2 text-right">Με Ενεργά OK</th>
+                  <th class="px-3 py-2 text-right">Projected Τζίρος</th>
+                  <th class="px-3 py-2">Μέθοδος Προβολής</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${proj.rows.map(r => {
+                  const stBadge = r.status === 'PAST'
+                    ? '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">Ολοκληρώθηκε</span>'
+                    : r.status === 'CURRENT'
+                      ? `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">Σε εξέλιξη (${Math.round(r.elapsedPct * 100)}%)</span>`
+                      : '<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-bold">Μελλοντικό</span>';
+                  return `
+                    <tr class="border-b border-slate-100 hover:bg-slate-50">
+                      <td class="px-3 py-2 font-extrabold text-slate-900">${r.label}</td>
+                      <td class="px-3 py-2 text-slate-500 whitespace-nowrap">${r.periodDesc}</td>
+                      <td class="px-3 py-2 whitespace-nowrap">${stBadge}</td>
+                      <td class="px-3 py-2 text-right font-semibold">${fmtEur(r.actualTurnover)}</td>
+                      <td class="px-3 py-2 text-right text-slate-600">${fmtEur(r.bookedTurnover)}</td>
+                      <td class="px-3 py-2 text-right font-extrabold text-red-800">${fmtEur(r.projectedTurnover)}</td>
+                      <td class="px-3 py-2 text-[11px] text-slate-500">${r.methodNote}</td>
+                    </tr>`;
+                }).join('')}
+                <tr class="bg-red-50/70 font-extrabold text-slate-900">
+                  <td class="px-3 py-2.5" colspan="3">ΣΥΝΟΛΟ ΑΚΑΔΗΜΑΪΚΟΥ ΕΤΟΥΣ ${yr}</td>
+                  <td class="px-3 py-2.5 text-right">${fmtEur(proj.totalActual)}</td>
+                  <td class="px-3 py-2.5 text-right">${fmtEur(proj.totalBooked)}</td>
+                  <td class="px-3 py-2.5 text-right text-red-800 text-sm">${fmtEur(proj.totalProjected)}</td>
+                  <td class="px-3 py-2.5 text-[11px] text-slate-600">Μ.Ο. ${fmtEur(proj.totalProjected / 12)}/μήνα</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>`;
+      }
+
+      // Section 2 Right: Break-Even & Test Revenue Breakdown
+      const beEl = document.getElementById('fmBreakEvenSection');
+      if (beEl) {
+        const beRows = [
+          { lbl: 'Νεκρό Σημείο Επιχείρησης (0 € αμοιβή σας)', val: be0, hi: false },
+          { lbl: 'Break-Even με Αμοιβές σας (προ φόρου)', val: bePre, hi: false },
+          { lbl: 'Break-Even με Αμοιβές σας (μετά φόρου)', val: bePost, hi: true },
+          { lbl: 'Στόχος για 10% Καθαρό Κέρδος Επιχείρησης', val: tgt10, hi: false },
+          { lbl: 'Στόχος για 15% Καθαρό Κέρδος Επιχείρησης', val: tgt15, hi: true },
+          { lbl: 'Στόχος για 20% Καθαρό Κέρδος Επιχείρησης', val: tgt20, hi: false }
+        ];
+
+        beEl.innerHTML = `
+          <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">3. Νεκρό Σημείο (Break-Even) &amp; Στόχοι Τζίρου</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs border-collapse border border-slate-200">
+              <thead class="bg-slate-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="px-3 py-2">Δείκτης / Στόχος</th>
+                  <th class="px-3 py-2 text-right">Ετήσιος Τζίρος</th>
+                  <th class="px-3 py-2 text-right">Μηνιαίος Μ.Ο.</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${beRows.map(x => `
+                  <tr class="border-b border-slate-100 ${x.hi ? 'bg-red-50/70 font-extrabold' : ''}">
+                    <td class="px-3 py-2 ${x.hi ? 'text-red-900' : 'text-slate-700'}">${x.lbl}</td>
+                    <td class="px-3 py-2 text-right ${x.hi ? 'text-red-800 text-sm' : 'font-bold text-slate-900'}">${fmtEur(x.val)}</td>
+                    <td class="px-3 py-2 text-right text-slate-600">${x.val != null ? fmtEur(x.val / 12) : '—'}</td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="flex items-center justify-between">
+              <h4 class="font-extrabold text-xs text-slate-800 uppercase">Αναλυτικός Έλεγχος για Τζίρο ${fmtEur(activeTestRev)} ${st.customTestRevenue === null ? '(Projected)' : '(Δοκιμαστικός)'}</h4>
+              <span class="text-xs font-extrabold ${testMetrics.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtEurSign(testMetrics.netProfit)} (${testMetrics.marginPct}%)</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <p class="text-[10px] text-slate-500">Εισπράξεις Ταμείου</p>
+                <p class="font-extrabold text-slate-900">${fmtEur(testMetrics.cashIn)}</p>
+                <p class="text-[10px] text-slate-400">Τράπ.: ${fmtEur(testMetrics.bankIn)} • Μετρ.: ${fmtEur(testMetrics.cashBoxIn)}</p>
+              </div>
+              <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                <p class="text-[10px] text-slate-500">Καθηγητές + Πάγια</p>
+                <p class="font-extrabold text-rose-700">${fmtEur(testMetrics.tutorsCost + testMetrics.opex)}</p>
+                <p class="text-[10px] text-slate-400">Καθηγ.: ${fmtEur(testMetrics.tutorsCost)} • Πάγια: ${fmtEur(testMetrics.opex)}</p>
+              </div>
+              <div class="bg-amber-50/60 border border-amber-200 rounded-xl p-2.5">
+                <p class="text-[10px] text-amber-900">Φόρος (${st.taxRate}%) &amp; Αμοιβές σας</p>
+                <p class="font-extrabold text-amber-800">${fmtEur(testMetrics.tax + testMetrics.ownerPay)}</p>
+                <p class="text-[10px] text-amber-800/80">Φόρος: ${fmtEur(testMetrics.tax)} • Εσείς: ${fmtEur(testMetrics.ownerPay)}</p>
+              </div>
+            </div>
+            <div class="text-[11px] bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex flex-wrap justify-between gap-2 text-slate-600">
+              <span>🏦 Τράπεζα μετά Πάγια &amp; Φόρο: <strong class="text-slate-900">${fmtEur(testMetrics.bankAfterOpexTax)}</strong></span>
+              <span>💵 Μετρητά μετά τις Αμοιβές σας: <strong class="text-slate-900">${fmtEur(testMetrics.cashAfterOwners)}</strong></span>
+            </div>
+            <div class="text-xs bg-indigo-50/80 border border-indigo-200 rounded-xl px-3 py-2 flex flex-wrap justify-between items-center gap-2 text-indigo-950">
+              <span>💎 <strong>Εκτιμώμενη Αξία Επιχείρησης (${testMetrics.valMult.toFixed(1)}x):</strong></span>
+              <span class="font-extrabold text-indigo-800">${fmtEur(testMetrics.estValuation)} <span class="text-[11px] font-semibold text-indigo-700/80">(ή ${fmtEur(testMetrics.estValuationSde)} βάσει SDE προ αμοιβών σας)</span></span>
+            </div>
+          </div>`;
+      }
+
+      // Section 3: Revenue Tiers P&L + Chart
+      const baseTiers = [10000, 15000, 20000, 25000, 30000, 35000, 40000, 50000, 60000, 80000, 100000];
+      const tierRows = baseTiers.map(r => calcFinModelMetrics(r, st));
+
+      const pnlWrap = document.getElementById('fmPnlTableWrap');
+      if (pnlWrap) {
+        pnlWrap.innerHTML = `
+          <table class="w-full text-right text-xs border-collapse border border-slate-200">
+            <thead class="bg-slate-800 text-white text-[10px] uppercase">
+              <tr>
+                <th class="px-2.5 py-2 text-left">Ετήσιος Τζίρος</th>
+                <th class="px-2.5 py-2">Μηνιαίος</th>
+                <th class="px-2.5 py-2">Εισπράξεις</th>
+                <th class="px-2.5 py-2">Καθηγητές</th>
+                <th class="px-2.5 py-2">Λειτουργικά</th>
+                <th class="px-2.5 py-2">Φόρος (${st.taxRate}%)</th>
+                <th class="px-2.5 py-2">Αμοιβές σας</th>
+                <th class="px-2.5 py-2">Καθαρό Κέρδος</th>
+                <th class="px-2.5 py-2">Περιθώριο</th>
+                <th class="px-2.5 py-2">💎 Εκτιμ. Αξία (${st.valMultiplier}x)</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${proj.totalProjected > 0 ? `
+                <tr class="bg-amber-50/80 border-b-2 border-amber-300 font-extrabold">
+                  <td class="px-2.5 py-2 text-left text-amber-950">⭐ Projected (${yr}): ${fmtEur(proj.totalProjected)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(proj.totalProjected / 12)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(projMetrics.cashIn)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(projMetrics.tutorsCost)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(projMetrics.opex)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(projMetrics.tax)}</td>
+                  <td class="px-2.5 py-2">${fmtEur(projMetrics.ownerPay)}</td>
+                  <td class="px-2.5 py-2 ${projMetrics.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtEurSign(projMetrics.netProfit)}</td>
+                  <td class="px-2.5 py-2 ${projMetrics.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${projMetrics.marginPct}%</td>
+                  <td class="px-2.5 py-2 text-indigo-800">${fmtEur(projMetrics.estValuation)}</td>
+                </tr>` : ''}
+              ${tierRows.map(m => `
+                <tr class="border-b border-slate-100 hover:bg-slate-50">
+                  <td class="px-2.5 py-1.5 text-left font-bold text-slate-900">${fmtEur(m.revenue)}</td>
+                  <td class="px-2.5 py-1.5 text-slate-500">${fmtEur(m.revenue / 12)}</td>
+                  <td class="px-2.5 py-1.5">${fmtEur(m.cashIn)}</td>
+                  <td class="px-2.5 py-1.5">${fmtEur(m.tutorsCost)}</td>
+                  <td class="px-2.5 py-1.5">${fmtEur(m.opex)}</td>
+                  <td class="px-2.5 py-1.5">${fmtEur(m.tax)}</td>
+                  <td class="px-2.5 py-1.5">${fmtEur(m.ownerPay)}</td>
+                  <td class="px-2.5 py-1.5 font-extrabold ${m.netProfit >= 0 ? 'bg-emerald-50/70 text-emerald-700' : 'bg-rose-50/70 text-rose-700'}">${fmtEurSign(m.netProfit)}</td>
+                  <td class="px-2.5 py-1.5 font-bold ${m.netProfit >= 0 ? 'bg-emerald-50/70 text-emerald-700' : 'bg-rose-50/70 text-rose-700'}">${m.marginPct}%</td>
+                  <td class="px-2.5 py-1.5 font-extrabold text-indigo-800 bg-indigo-50/40">${fmtEur(m.estValuation)}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>`;
+      }
+
+      // Render Chart.js Bar Chart
+      const canvas = document.getElementById('fmProfitChart');
+      if (canvas && typeof Chart !== 'undefined') {
+        if (window._finModelChart) {
+          try { window._finModelChart.destroy(); } catch {}
+        }
+        window._finModelChart = new Chart(canvas.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels: tierRows.map(m => `${m.revenue / 1000}Κ €`),
+            datasets: [{
+              label: 'Καθαρό Κέρδος Επιχείρησης (€)',
+              data: tierRows.map(m => Math.round(m.netProfit)),
+              backgroundColor: tierRows.map(m => m.netProfit >= 0 ? '#059669' : '#dc2626'),
+              borderRadius: 6
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                ticks: { callback: v => `${v.toLocaleString('el-GR')} €` }
+              }
+            }
+          }
+        });
+      }
+
+      // Section 4: Valuation
+      const valEl = document.getElementById('fmValuationSection');
+      if (valEl) {
+        const valTiers = [
+          { lbl: '10.000 € (Αρχικό στάδιο)', rev: 10000, mLo: 1.5, mHi: 3.0 },
+          ...(proj.totalProjected > 0 ? [{ lbl: `⭐ Projected ${yr} (${fmtEur(proj.totalProjected)})`, rev: proj.totalProjected, mLo: proj.totalProjected >= 30000 ? 2.5 : 1.5, mHi: proj.totalProjected >= 30000 ? 3.5 : 3.0, hi: true }] : []),
+          { lbl: '30.000 €', rev: 30000, mLo: 2.5, mHi: 3.5 },
+          { lbl: '60.000 €', rev: 60000, mLo: 3.0, mHi: 4.0 },
+          { lbl: '100.000 €', rev: 100000, mLo: 3.0, mHi: 4.5 }
+        ];
+        valEl.innerHTML = `
+          <div>
+            <h3 class="font-extrabold text-sm text-indigo-900 uppercase tracking-wide">5. 💎 Εκτιμώμενη Αξία Επιχείρησης (Valuation)</h3>
+            <p class="text-[11px] text-slate-500">Υπολογίζεται δυναμικά με πολλαπλασιαστή <strong>${projMetrics.valMult.toFixed(1)}x</strong> και ελάχιστη αξία υποδομής (App/Site/Πελατεία) <strong>${fmtEur(projMetrics.assetFloor)}</strong>.</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div class="bg-indigo-50/80 border border-indigo-200 rounded-xl p-3">
+              <p class="text-[11px] text-indigo-900 font-semibold">Εκτιμ. Αξία — Projected ${yr}</p>
+              <p class="text-xl font-extrabold text-indigo-800 mt-0.5">${fmtEur(projMetrics.estValuation)}</p>
+              <p class="text-[10px] text-indigo-800/80">Βάσει Καθαρού Κέρδους (${fmtEur(Math.max(0, projMetrics.netProfit))} × ${projMetrics.valMult.toFixed(1)}x)</p>
+            </div>
+            <div class="bg-purple-50/70 border border-purple-200 rounded-xl p-3">
+              <p class="text-[11px] text-purple-900 font-semibold">Εκτιμ. Αξία SDE — Projected ${yr}</p>
+              <p class="text-xl font-extrabold text-purple-800 mt-0.5">${fmtEur(projMetrics.estValuationSde)}</p>
+              <p class="text-[10px] text-purple-800/80">Προ αμοιβών ιδιοκτητών (${fmtEur(Math.max(0, projMetrics.netBeforeOwners))} × ${projMetrics.valMult.toFixed(1)}x)</p>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <p class="text-[11px] text-slate-600 font-semibold">Εκτιμ. Αξία — Δοκιμαστικός (${fmtEur(activeTestRev)})</p>
+              <p class="text-xl font-extrabold text-slate-900 mt-0.5">${fmtEur(testMetrics.estValuation)}</p>
+              <p class="text-[10px] text-slate-500">SDE: ${fmtEur(testMetrics.estValuationSde)} • Floor: ${fmtEur(testMetrics.assetFloor)}</p>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs border-collapse border border-slate-200">
+              <thead class="bg-slate-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="px-3 py-2 text-left">Επίπεδο Τζίρου</th>
+                  <th class="px-3 py-2">Κέρδος Μοντέλου</th>
+                  <th class="px-3 py-2">💎 Αξία Μοντέλου (${projMetrics.valMult.toFixed(1)}x)</th>
+                  <th class="px-3 py-2">Αξία SDE (${projMetrics.valMult.toFixed(1)}x)</th>
+                  <th class="px-3 py-2">Εύρος Αγοράς (10–20% @ ${'1.5x–4.5x'})</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${valTiers.map(v => {
+                  const vm = calcFinModelMetrics(v.rev, st);
+                  const valLo = Math.max(vm.assetFloor, v.rev * 0.10 * v.mLo);
+                  const valHi = Math.max(vm.assetFloor, v.rev * 0.20 * v.mHi);
+                  return `
+                    <tr class="border-b border-slate-100 ${v.hi ? 'bg-amber-50/70 font-bold' : ''}">
+                      <td class="px-3 py-2 text-left font-bold text-slate-900">${v.lbl}</td>
+                      <td class="px-3 py-2 font-semibold ${vm.netProfit >= 0 ? 'text-emerald-700' : 'text-rose-700'}">${fmtEurSign(vm.netProfit)}</td>
+                      <td class="px-3 py-2 font-extrabold text-indigo-800">${fmtEur(vm.estValuation)}</td>
+                      <td class="px-3 py-2 font-bold text-purple-800">${fmtEur(vm.estValuationSde)}</td>
+                      <td class="px-3 py-2 text-slate-600">${fmtEur(valLo)} – ${fmtEur(valHi)} <span class="text-[10px] text-slate-400">(${v.mLo.toFixed(1)}x–${v.mHi.toFixed(1)}x)</span></td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
+
+    function exportFinModelExcel() {
+      if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
+      const st = finModelState;
+      const yr = st.academicYear;
+      const proj = computeAcademicYearProjection(yr);
+      const projM = calcFinModelMetrics(proj.totalProjected, st);
+
+      const be0 = calcFinModelBreakEven(st, 0, 0, true);
+      const bePre = calcFinModelBreakEven(st, null, 0, false);
+      const bePost = calcFinModelBreakEven(st, null, 0, true);
+      const tgt10 = calcFinModelBreakEven(st, null, 0.10, true);
+      const tgt15 = calcFinModelBreakEven(st, null, 0.15, true);
+      const tgt20 = calcFinModelBreakEven(st, null, 0.20, true);
+
+      const wb = XLSX.utils.book_new();
+
+      const sheet1 = [
+        { 'Παράμετρος / Δείκτης': 'Ακαδημαϊκό Έτος', 'Τιμή': yr },
+        { 'Παράμετρος / Δείκτης': 'Λειτουργικά Έξοδα (€/έτος)', 'Τιμή': st.opex },
+        { 'Παράμετρος / Δείκτης': '% Εξόδων με Τιμολόγιο', 'Τιμή': `${st.opexInvoicePct}%` },
+        { 'Παράμετρος / Δείκτης': 'Αμοιβές Καθηγητών (%)', 'Τιμή': `${st.tutorPct}%` },
+        { 'Παράμετρος / Δείκτης': 'Έσοδα με Μετρητά (%)', 'Τιμή': `${st.cashShare}%` },
+        { 'Παράμετρος / Δείκτης': 'Έκπτωση Μετρητών (%)', 'Τιμή': `${st.cashDiscount}%` },
+        { 'Παράμετρος / Δείκτης': 'Φόρος Εισοδήματος (%)', 'Τιμή': `${st.taxRate}%` },
+        { 'Παράμετρος / Δείκτης': 'Μηνιαία Αμοιβή ανά Ιδιοκτήτη (€)', 'Τιμή': st.ownerPayMonthly },
+        { 'Παράμετρος / Δείκτης': 'Αριθμός Ιδιοκτητών × Μήνες', 'Τιμή': `${st.ownersCount} × ${st.ownerMonths} = ${projM.ownerPay}€` },
+        { 'Παράμετρος / Δείκτης': '---', 'Τιμή': '---' },
+        { 'Παράμετρος / Δείκτης': 'Πολλαπλασιαστής Αποτίμησης (x)', 'Τιμή': st.valMultiplier },
+        { 'Παράμετρος / Δείκτης': 'Ελάχιστη Αξία Υποδομής / App (€)', 'Τιμή': st.valAssetFloor },
+        { 'Παράμετρος / Δείκτης': 'Projected Ετήσιος Τζίρος (€)', 'Τιμή': Math.round(proj.totalProjected) },
+        { 'Παράμετρος / Δείκτης': 'Projected Καθαρό Κέρδος Επιχείρησης (€)', 'Τιμή': Math.round(projM.netProfit) },
+        { 'Παράμετρος / Δείκτης': 'Εκτιμώμενη Αξία Επιχείρησης — Projected (€)', 'Τιμή': projM.estValuation },
+        { 'Παράμετρος / Δείκτης': 'Εκτιμώμενη Αξία SDE — Projected (€)', 'Τιμή': projM.estValuationSde },
+        { 'Παράμετρος / Δείκτης': 'Νεκρό Σημείο (0€ αμοιβή ιδιοκτητών)', 'Τιμή': be0 },
+        { 'Παράμετρος / Δείκτης': 'Break-Even με Αμοιβές σας (προ φόρου)', 'Τιμή': bePre },
+        { 'Παράμετρος / Δείκτης': 'Break-Even με Αμοιβές σας (μετά φόρου)', 'Τιμή': bePost },
+        { 'Παράμετρος / Δείκτης': 'Στόχος Τζίρου για 10% Κέρδος', 'Τιμή': tgt10 },
+        { 'Παράμετρος / Δείκτης': 'Στόχος Τζίρου για 15% Κέρδος', 'Τιμή': tgt15 },
+        { 'Παράμετρος / Δείκτης': 'Στόχος Τζίρου για 20% Κέρδος', 'Τιμή': tgt20 }
+      ];
+
+      const sheet2 = [
+        ...proj.rows.map(r => ({
+          'Εξάμηνο': r.label,
+          'Διάστημα': r.periodDesc,
+          'Κατάσταση': r.status === 'PAST' ? 'Ολοκληρώθηκε' : (r.status === 'CURRENT' ? `Σε εξέλιξη (${Math.round(r.elapsedPct * 100)}%)` : 'Μελλοντικό'),
+          'Πραγματικός Τζίρος (€)': Math.round(r.actualTurnover),
+          'Με Ενεργά OK (€)': Math.round(r.bookedTurnover),
+          'Projected Τζίρος (€)': Math.round(r.projectedTurnover),
+          'Μέθοδος': r.methodNote
+        })),
+        {
+          'Εξάμηνο': `ΣΥΝΟΛΟ ${yr}`,
+          'Διάστημα': 'Ολόκληρο Ακαδημαϊκό Έτος',
+          'Κατάσταση': `${Math.round(proj.yrElapsedPct * 100)}% έτους`,
+          'Πραγματικός Τζίρος (€)': Math.round(proj.totalActual),
+          'Με Ενεργά OK (€)': Math.round(proj.totalBooked),
+          'Projected Τζίρος (€)': Math.round(proj.totalProjected),
+          'Μέθοδος': `Μ.Ο. ${Math.round(proj.totalProjected / 12)}€/μήνα`
+        }
+      ];
+
+      const tiers = [proj.totalProjected, 10000, 15000, 20000, 25000, 30000, 35000, 40000, 50000, 60000, 80000, 100000];
+      const sheet3 = tiers.filter(r => r > 0).map((r, idx) => {
+        const m = calcFinModelMetrics(r, st);
+        return {
+          'Επίπεδο': idx === 0 && r === proj.totalProjected ? `Projected ${yr}` : `${r} €`,
+          'Ετήσιος Τζίρος (€)': Math.round(m.revenue),
+          'Μηνιαίος Τζίρος (€)': Math.round(m.revenue / 12),
+          'Εισπράξεις Ταμείου (€)': Math.round(m.cashIn),
+          'Αμοιβές Καθηγητών (€)': Math.round(m.tutorsCost),
+          'Λειτουργικά Έξοδα (€)': Math.round(m.opex),
+          'Εκτιμώμενος Φόρος (€)': Math.round(m.tax),
+          'Αμοιβές Ιδιοκτητών (€)': Math.round(m.ownerPay),
+          'Καθαρό Κέρδος Επιχείρησης (€)': Math.round(m.netProfit),
+          'Περιθώριο Κέρδους (%)': `${m.marginPct}%`,
+          'Εκτιμώμενη Αξία Επιχείρησης (€)': m.estValuation,
+          'Εκτιμώμενη Αξία SDE (€)': m.estValuationSde
+        };
+      });
+
+      const valTiers = [
+        { rev: 10000, mLo: 1.5, mHi: 3.0 },
+        { rev: Math.round(proj.totalProjected), mLo: proj.totalProjected >= 30000 ? 2.5 : 1.5, mHi: proj.totalProjected >= 30000 ? 3.5 : 3.0 },
+        { rev: 30000, mLo: 2.5, mHi: 3.5 },
+        { rev: 60000, mLo: 3.0, mHi: 4.0 },
+        { rev: 100000, mLo: 3.0, mHi: 4.5 }
+      ].filter(v => v.rev > 0);
+      const sheet4 = valTiers.map(v => {
+        const vm = calcFinModelMetrics(v.rev, st);
+        return {
+          'Ετήσιος Τζίρος (€)': v.rev,
+          'Καθαρό Κέρδος Μοντέλου (€)': Math.round(vm.netProfit),
+          'Εκτιμώμενη Αξία Μοντέλου (€)': vm.estValuation,
+          'Εκτιμώμενη Αξία SDE (€)': vm.estValuationSde,
+          'Πολλαπλασιαστής Αγοράς': `${v.mLo}x – ${v.mHi}x`,
+          'Εύρος Αγοράς Χαμηλό (€)': Math.round(Math.max(vm.assetFloor, v.rev * 0.10 * v.mLo)),
+          'Εύρος Αγοράς Υψηλό (€)': Math.round(Math.max(vm.assetFloor, v.rev * 0.20 * v.mHi))
+        };
+      });
+
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet1), 'Παραδοχές & Break-Even');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet2), 'Προβολή Έτους');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet3), 'Κλιμάκια (P&L)');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(sheet4), 'Αποτίμηση');
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `Proosi_Oikonomiko_Montelo_${yr.replace('/', '-')}_${todayStr}.xlsx`);
+      showToast('Το Excel του Οικονομικού Μοντέλου κατέβηκε!');
+    }
+
+// ================= STAVROS MARKETS DASHBOARD (BLOOMBERG & FT) =================
     const STAVROS_FEED_TOPICS = {
       markets: {
         label: 'Markets & Headlines',
