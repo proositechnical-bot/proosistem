@@ -31,8 +31,8 @@
   <div id="unsubscribeScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
     <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-lg border border-slate-200 space-y-5">
       <div class="flex flex-col items-center text-center space-y-2">
-        <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ" class="w-16 h-16 rounded-2xl object-contain bg-white p-1 border border-slate-100 shadow-sm" />
-        <h1 class="font-extrabold text-xl text-red-800 tracking-wide">ΠΡΟΩΣΗ</h1>
+        <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-16 h-16 rounded-2xl object-contain bg-white p-1 border border-slate-100 shadow-sm" />
+        <h1 class="font-extrabold text-xl text-red-800 tracking-wide">ΠΡΟΩΣΗ STEM</h1>
         <p class="text-sm font-bold text-slate-800">Διαγραφή από τη Λίστα Ενημερώσεων</p>
         <p class="text-xs text-slate-500">Συμπλήρωσε το email σου παρακάτω για να αφαιρεθείς αυτόματα από μελλοντικές ανακοινώσεις και προσφορές.</p>
       </div>
@@ -960,17 +960,27 @@
         <span class="font-semibold text-slate-500">Πρότυπο:</span>
         <button type="button" onclick="applyPromoTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
         <button type="button" onclick="applyPromoTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 font-bold text-red-800">🎁 Προσφορά / Προϊόν</button>
-        <button type="button" onclick="appendUnsubscribeLine()" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 font-bold text-indigo-800">🔕 + Link Unsubscribe</button>
       </div>
 
       <div>
         <label class="text-[11px] font-semibold text-slate-600">Θέμα (Subject)</label>
-        <input id="promoSubject" type="text" placeholder="π.χ. Νέα Τμήματα Εαρινού Εξαμήνου — ΠΡΟΩΣΗ" class="w-full mt-0.5 border rounded-lg p-2 text-xs font-semibold" />
+        <input id="promoSubject" type="text" placeholder="π.χ. Νέα Τμήματα Εαρινού Εξαμήνου — ΠΡΟΩΣΗ STEM" class="w-full mt-0.5 border rounded-lg p-2 text-xs font-semibold" />
       </div>
 
       <div>
         <label class="text-[11px] font-semibold text-slate-600">Κείμενο Email</label>
-        <textarea id="promoBody" rows="10" class="w-full mt-0.5 border rounded-lg p-2.5 text-xs font-sans leading-relaxed bg-white"></textarea>
+        <textarea id="promoBody" rows="9" class="w-full mt-0.5 border rounded-lg p-2.5 text-xs font-sans leading-relaxed bg-white"></textarea>
+      </div>
+
+      <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-1">
+        <label class="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+          <input id="promoIncludeUnsub" type="checkbox" checked class="w-4 h-4 mt-0.5 rounded accent-red-800 shrink-0" />
+          <span>
+            <strong>Υπερσύνδεσμος Unsubscribe στο κάτω μέρος:</strong><br/>
+            <span class="text-[11px] text-slate-600">Αν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε <a href="https://proositechnical-bot.github.io/proosistem/?unsubscribe=1" target="_blank" class="text-blue-700 underline font-semibold">εδώ</a>.</span>
+          </span>
+        </label>
+        <p class="text-[10px] text-indigo-800/80 pl-6">Με το άνοιγμα στο Gmail/Email, το κείμενο αντιγράφεται αυτόματα με ενεργό υπερσύνδεσμο — απλώς πάτα <strong>Ctrl+V</strong> στο σώμα του email.</p>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
@@ -983,7 +993,7 @@
       </div>
       <div class="flex gap-2">
         <button onclick="copyPromoBody()" class="flex-1 py-2 rounded-xl border border-slate-300 bg-slate-50 text-slate-800 font-bold text-xs">
-          📋 Αντιγραφή Κειμένου
+          📋 Αντιγραφή Κειμένου (με Υπερσύνδεσμο)
         </button>
         <button onclick="closeModal('promoEmailModal')" class="px-5 py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-xs">
           Κλείσιμο
@@ -4398,7 +4408,6 @@
     }
 
     const UNSUBSCRIBE_LINK = 'https://proositechnical-bot.github.io/proosistem/?unsubscribe=1';
-    const UNSUBSCRIBE_FOOTER = `---\nΑν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, μπορείς να διαγραφείς αυτόματα εδώ:\n${UNSUBSCRIBE_LINK}`;
 
     async function toggleAdminUnsubscribe(emailLower, doUnsub) {
       if (doUnsub) {
@@ -4415,27 +4424,15 @@
       renderStudentsList();
     }
 
-    function appendUnsubscribeLine() {
-      const ta = document.getElementById('promoBody');
-      if (!ta) return;
-      if (ta.value.includes('?unsubscribe=1')) {
-        showToast('Ο σύνδεσμος Unsubscribe υπάρχει ήδη στο κείμενο.');
-        return;
-      }
-      ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + UNSUBSCRIBE_FOOTER;
-    }
-
     function applyPromoTemplate(kind) {
       const sig = `Με εκτίμηση,
-Η Ομάδα της Πρόωσης
+Η Ομάδα της Πρόωσης STEM
 Πανεπιστημιακά Μαθήματα
 Παπαστράτου 67, Πειραιάς 185 45
 2104446072, 2130461847, 6972411226
-info@proosistem.gr | www.proosistem.gr
-
-${UNSUBSCRIBE_FOOTER}`;
+info@proosistem.gr | www.proosistem.gr`;
       if (kind === 'promo') {
-        document.getElementById('promoSubject').value = 'Ειδική Προσφορά — ΠΡΟΩΣΗ Πανεπιστημιακά Μαθήματα';
+        document.getElementById('promoSubject').value = 'Ειδική Προσφορά — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
         document.getElementById('promoBody').value = `Καλησπέρα!
 
 Θα θέλαμε να σε ενημερώσουμε για τη νέα μας προσφορά / πρόγραμμα:
@@ -4446,7 +4443,7 @@ ${UNSUBSCRIBE_FOOTER}`;
 
 ${sig}`;
       } else {
-        document.getElementById('promoSubject').value = 'Ανακοίνωση — ΠΡΟΩΣΗ Πανεπιστημιακά Μαθήματα';
+        document.getElementById('promoSubject').value = 'Ανακοίνωση — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
         document.getElementById('promoBody').value = `Καλησπέρα!
 
 [Γράψε εδώ την ανακοίνωσή σου]
@@ -4457,35 +4454,101 @@ ${sig}`;
       }
     }
 
+    function buildPromoRichPayload() {
+      const rawBody = document.getElementById('promoBody').value || '';
+      const includeUnsub = document.getElementById('promoIncludeUnsub')?.checked !== false;
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const bodyHtml = esc(rawBody).replace(/\n/g, '<br>');
+      const unsubHtml = includeUnsub
+        ? `<br><br><hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0 8px 0;"><p style="font-size:12px;color:#64748b;margin:0;">Αν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε <a href="${UNSUBSCRIBE_LINK}" style="color:#991b1b;font-weight:bold;text-decoration:underline;">εδώ</a>.</p>`
+        : '';
+      const htmlStr = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b;line-height:1.5;">${bodyHtml}${unsubHtml}</div>`;
+      const plainStr = includeUnsub
+        ? `${rawBody}\n\n---\nΑν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε εδώ: ${UNSUBSCRIBE_LINK}`
+        : rawBody;
+      return { htmlStr, plainStr, includeUnsub };
+    }
+
+    async function copyRichHtmlToClipboard(htmlStr, plainStr, successMsg) {
+      try {
+        if (navigator.clipboard && window.ClipboardItem && window.isSecureContext) {
+          const item = new ClipboardItem({
+            'text/html': new Blob([htmlStr], { type: 'text/html' }),
+            'text/plain': new Blob([plainStr], { type: 'text/plain' })
+          });
+          await navigator.clipboard.write([item]);
+          if (successMsg) showToast(successMsg);
+          return true;
+        }
+      } catch (e) { /* fallback below */ }
+
+      try {
+        const div = document.createElement('div');
+        div.innerHTML = htmlStr;
+        div.contentEditable = 'true';
+        div.style.position = 'fixed';
+        div.style.left = '-9999px';
+        div.style.top = '0';
+        document.body.appendChild(div);
+        const range = document.createRange();
+        range.selectNodeContents(div);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        const ok = document.execCommand('copy');
+        sel.removeAllRanges();
+        document.body.removeChild(div);
+        if (ok) {
+          if (successMsg) showToast(successMsg);
+          return true;
+        }
+      } catch (e) { /* fallback to plain */ }
+
+      copyTextToClipboard(plainStr, successMsg || 'Αντιγράφηκε!');
+      return false;
+    }
+
     function copyPromoBcc() {
       const bcc = document.getElementById('promoBcc').value.trim();
       if (!bcc) { alert('Δεν υπάρχουν emails στη λίστα BCC.'); return; }
       copyTextToClipboard(bcc, 'Όλα τα BCC emails αντιγράφηκαν!');
     }
 
-    function copyPromoBody() {
-      const body = document.getElementById('promoBody').value;
-      copyTextToClipboard(body, 'Το κείμενο του email αντιγράφηκε!');
+    async function copyPromoBody() {
+      const { htmlStr, plainStr } = buildPromoRichPayload();
+      await copyRichHtmlToClipboard(htmlStr, plainStr, '✓ Αντιγράφηκε με ενεργό υπερσύνδεσμο Unsubscribe! Κάνε Ctrl+V στο email.');
     }
 
-    function openPromoMailto() {
+    async function openPromoMailto() {
       const to = document.getElementById('promoTo').value.trim();
       const bcc = document.getElementById('promoBcc').value.trim().replace(/\s*,\s*/g, ',');
       const subject = document.getElementById('promoSubject').value.trim();
-      const body = document.getElementById('promoBody').value;
       if (!bcc) { alert('Δεν υπάρχουν emails στη λίστα BCC.'); return; }
-      const url = `mailto:${encodeURIComponent(to)}?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.open(url, '_blank');
+      const { htmlStr, plainStr, includeUnsub } = buildPromoRichPayload();
+      if (includeUnsub) {
+        await copyRichHtmlToClipboard(htmlStr, plainStr, '✓ Το κείμενο (με υπερσύνδεσμο Unsubscribe) αντιγράφηκε! Πάτα Ctrl+V στο email.');
+        const url = `mailto:${encodeURIComponent(to)}?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}`;
+        window.open(url, '_blank');
+      } else {
+        const url = `mailto:${encodeURIComponent(to)}?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainStr)}`;
+        window.open(url, '_blank');
+      }
     }
 
-    function openPromoGmail() {
+    async function openPromoGmail() {
       const to = document.getElementById('promoTo').value.trim();
       const bcc = document.getElementById('promoBcc').value.trim().replace(/\s*,\s*/g, ',');
       const subject = document.getElementById('promoSubject').value.trim();
-      const body = document.getElementById('promoBody').value;
       if (!bcc) { alert('Δεν υπάρχουν emails στη λίστα BCC.'); return; }
-      const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&bcc=${encodeURIComponent(bcc)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.open(url, '_blank');
+      const { htmlStr, plainStr, includeUnsub } = buildPromoRichPayload();
+      if (includeUnsub) {
+        await copyRichHtmlToClipboard(htmlStr, plainStr, '✓ Το κείμενο (με υπερσύνδεσμο Unsubscribe) αντιγράφηκε! Πάτα Ctrl+V στο Gmail.');
+        const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&bcc=${encodeURIComponent(bcc)}&su=${encodeURIComponent(subject)}`;
+        window.open(url, '_blank');
+      } else {
+        const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&bcc=${encodeURIComponent(bcc)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainStr)}`;
+        window.open(url, '_blank');
+      }
     }
 
     function openStudentDiaryModal(studentId) {
@@ -8120,7 +8183,7 @@ Please consider the environment before printing this email.`;
           <div class="flex items-center gap-3">
             <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-12 h-12 rounded-2xl object-contain bg-white p-1 shadow-sm" />
             <div>
-              <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">ΠΡΟΩΣΗ — ΟΙΚΟΝΟΜΙΚΟ ΜΟΝΤΕΛΟ &amp; ΕΤΗΣΙΑ ΠΡΟΒΟΛΗ</h2>
+              <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">ΠΡΟΩΣΗ STEM — ΟΙΚΟΝΟΜΙΚΟ ΜΟΝΤΕΛΟ &amp; ΕΤΗΣΙΑ ΠΡΟΒΟΛΗ</h2>
               <p class="text-xs text-red-100 mt-0.5">Ακαδημαϊκό Έτος <strong>${yr}</strong> (ΧΕΙΜ → ΕΑΡ → ΕΠΑΝ) • Επεξεργάσιμες παραδοχές &amp; Break-Even</p>
             </div>
           </div>
