@@ -27,6 +27,34 @@
 </head>
 <body class="bg-slate-100 text-slate-800 pb-24">
 
+  <!-- ================= PUBLIC UNSUBSCRIBE SCREEN ================= -->
+  <div id="unsubscribeScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 shadow-lg border border-slate-200 space-y-5">
+      <div class="flex flex-col items-center text-center space-y-2">
+        <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ" class="w-16 h-16 rounded-2xl object-contain bg-white p-1 border border-slate-100 shadow-sm" />
+        <h1 class="font-extrabold text-xl text-red-800 tracking-wide">ΠΡΟΩΣΗ</h1>
+        <p class="text-sm font-bold text-slate-800">Διαγραφή από τη Λίστα Ενημερώσεων</p>
+        <p class="text-xs text-slate-500">Συμπλήρωσε το email σου παρακάτω για να αφαιρεθείς αυτόματα από μελλοντικές ανακοινώσεις και προσφορές.</p>
+      </div>
+
+      <form id="unsubscribeForm" onsubmit="handlePublicUnsubscribe(event)" class="space-y-3.5">
+        <div>
+          <label for="unsubEmailInput" class="text-xs font-semibold text-slate-600">Το Email σου *</label>
+          <input id="unsubEmailInput" type="email" required placeholder="name@example.com" class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-sm outline-none focus:border-red-800" />
+        </div>
+        <div id="unsubError" class="hidden text-xs text-red-700 bg-red-50 p-2.5 rounded-xl font-medium"></div>
+        <button type="submit" id="unsubBtn" class="w-full bg-red-800 hover:bg-red-700 text-white py-3 rounded-xl font-bold text-sm shadow-sm active:scale-95 transition">
+          🔕 Διαγραφή από τις Ενημερώσεις
+        </button>
+      </form>
+
+      <div id="unsubSuccess" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center space-y-1.5">
+        <p class="font-extrabold text-emerald-800 text-sm">✓ Η διαγραφή ολοκληρώθηκε!</p>
+        <p id="unsubSuccessText" class="text-xs text-emerald-700"></p>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= LOGIN SCREEN ================= -->
   <div id="loginScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
     <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-lg border border-slate-200 space-y-5">
@@ -932,6 +960,7 @@
         <span class="font-semibold text-slate-500">Πρότυπο:</span>
         <button type="button" onclick="applyPromoTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
         <button type="button" onclick="applyPromoTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 font-bold text-red-800">🎁 Προσφορά / Προϊόν</button>
+        <button type="button" onclick="appendUnsubscribeLine()" class="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 font-bold text-indigo-800">🔕 + Link Unsubscribe</button>
       </div>
 
       <div>
@@ -995,6 +1024,7 @@
     let schoolCourses = [];
     let schoolDepartments = [];
     let interestedLeads = [];
+    let unsubscribedEmails = new Set();
 
     let studentFilterTab = 'debt';
     let reqFilterPeriod = 'ALL';
@@ -1375,7 +1405,47 @@
       document.getElementById(id).classList.add('hidden');
     }
 
+    async function handlePublicUnsubscribe(e) {
+      e.preventDefault();
+      const email = (document.getElementById('unsubEmailInput').value || '').trim().toLowerCase();
+      const errEl = document.getElementById('unsubError');
+      const btn = document.getElementById('unsubBtn');
+      errEl.classList.add('hidden');
+
+      if (!email || !email.includes('@')) {
+        errEl.textContent = 'Παρακαλούμε συμπλήρωσε ένα έγκυρο email.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.textContent = 'Επεξεργασία...';
+      btn.disabled = true;
+
+      const { error } = await db.rpc('unsubscribe_email', { p_email: email });
+      btn.textContent = '🔕 Διαγραφή από τις Ενημερώσεις';
+      btn.disabled = false;
+
+      if (error) {
+        errEl.textContent = 'Παρουσιάστηκε σφάλμα. Δοκίμασε ξανά ή στείλε μας email στο info@proosistem.gr.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+
+      document.getElementById('unsubscribeForm').classList.add('hidden');
+      document.getElementById('unsubSuccessText').textContent = `Το email ${email} αφαιρέθηκε από τη λίστα ενημερώσεων και δεν θα λαμβάνει πλέον προωθητικά μηνύματα.`;
+      document.getElementById('unsubSuccess').classList.remove('hidden');
+    }
+
     async function checkSession() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('unsubscribe') === '1' || params.has('unsubscribe')) {
+        document.getElementById('unsubscribeScreen').classList.remove('hidden');
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.add('hidden');
+        const preEmail = params.get('email');
+        if (preEmail) document.getElementById('unsubEmailInput').value = preEmail.trim();
+        return;
+      }
       const { data: { session } } = await db.auth.getSession();
       if (!session) {
         document.getElementById('loginScreen').classList.remove('hidden');
@@ -1563,6 +1633,16 @@
         interestedLeads = ilData || [];
       } catch (e) {
         interestedLeads = [];
+      }
+
+      // Φόρτωση Unsubscribed Emails
+      try {
+        const { data: unsubData } = await db
+          .from('email_unsubscribes')
+          .select('email');
+        unsubscribedEmails = new Set((unsubData || []).map(x => String(x.email || '').trim().toLowerCase()).filter(Boolean));
+      } catch (e) {
+        unsubscribedEmails = new Set();
       }
 
       // Φόρτωση ειδοποιήσεων τελευταίων 10 ημερών (για Admin)
@@ -4070,7 +4150,7 @@
       const emails = [];
       filtered.forEach(x => {
         const em = String(x.email || '').trim().toLowerCase();
-        if (em && em.includes('@') && !seen.has(em)) {
+        if (em && em.includes('@') && !unsubscribedEmails.has(em) && !seen.has(em)) {
           seen.add(em);
           emails.push(em);
         }
@@ -4128,7 +4208,7 @@
               <div class="text-xs text-slate-600">
                 <p class="font-bold text-slate-900">Λίστα Ενημερώσεων &amp; Προωθητικών Emails</p>
                 <p class="text-[11px] text-slate-500 mt-0.5">
-                  Σύνολο επαφών: <strong>${combinedInterested.length}</strong> (${regCount} εγγεγραμμένοι + ${manualCount} χειροκίνητοι) • Έγκυρα μοναδικά emails: <strong class="text-indigo-700">${uniqueAllEmails.length}</strong>
+                  Σύνολο επαφών: <strong>${combinedInterested.length}</strong> (${regCount} εγγεγραμμένοι + ${manualCount} χειροκίνητοι) • Ενεργά BCC emails: <strong class="text-indigo-700">${uniqueAllEmails.length}</strong>${unsubscribedEmails.size > 0 ? ` • <span class="text-rose-700 font-bold">🔕 Unsubscribed: ${unsubscribedEmails.size}</span>` : ''}
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">
@@ -4149,36 +4229,48 @@
 
         listEl.innerHTML = filteredInterested.map(item => {
           const isManual = item.source === 'manual';
+          const emLower = String(item.email || '').trim().toLowerCase();
+          const isUnsub = Boolean(emLower && unsubscribedEmails.has(emLower));
           const badge = isManual
             ? '<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">Χειροκίνητος</span>'
             : '<span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">Εγγεγραμμένος</span>';
+          const unsubBadge = isUnsub
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 shrink-0">🔕 Unsubscribed</span>'
+            : '';
 
           return `
-            <div class="bg-white rounded-2xl p-4 shadow-sm border ${isManual ? 'border-indigo-200/80' : 'border-slate-200'} space-y-2">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border ${isUnsub ? 'border-rose-200 opacity-75' : (isManual ? 'border-indigo-200/80' : 'border-slate-200')} space-y-2">
               <div class="flex justify-between items-start gap-2">
                 <div class="min-w-0">
                   <h3 class="font-bold text-sm text-slate-900 truncate">${item.full_name || '—'}</h3>
                   <p class="text-[11px] text-slate-500 truncate">${item.subtitle || ''}</p>
                 </div>
-                ${badge}
+                <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                  ${unsubBadge}
+                  ${badge}
+                </div>
               </div>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs pt-0.5">
                 ${item.email
-                  ? `<span class="text-slate-700 font-medium break-all">✉️ ${item.email}</span>`
+                  ? `<span class="${isUnsub ? 'line-through text-slate-400' : 'text-slate-700'} font-medium break-all">✉️ ${item.email}</span>`
                   : `<span class="text-amber-700 font-semibold text-[11px]">⚠️ Χωρίς email</span>`}
                 ${item.phone
                   ? `<a href="tel:${item.phone}" class="text-red-700 underline whitespace-nowrap">📞 ${item.phone}</a>`
                   : ''}
               </div>
-              ${isManual ? `
-                <div class="flex gap-2 pt-1.5 border-t border-slate-100">
+              <div class="flex flex-wrap gap-2 pt-1.5 border-t border-slate-100">
+                ${emLower ? (isUnsub
+                  ? `<button onclick="toggleAdminUnsubscribe('${emLower}', false)" class="flex-1 py-1.5 rounded-xl text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100">🔔 Επανεγγραφή</button>`
+                  : `<button onclick="toggleAdminUnsubscribe('${emLower}', true)" class="py-1.5 px-3 rounded-xl text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-600 hover:bg-rose-50 hover:text-rose-700">🔕 Unsubscribe</button>`
+                ) : ''}
+                ${isManual ? `
                   <button onclick="openAddLeadModal('${item.id}')" class="flex-1 py-1.5 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-800 hover:bg-slate-100">
                     ✏️ Επεξεργασία
                   </button>
                   <button onclick="deleteInterestedLead('${item.id}', '${item.full_name.replace(/'/g, '')}')" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100">
                     🗑️ Διαγραφή
-                  </button>
-                </div>` : ''}
+                  </button>` : ''}
+              </div>
             </div>`;
         }).join('');
         return;
@@ -4305,13 +4397,43 @@
       if (warnEl) warnEl.classList.toggle('hidden', bccStr.length < 1500);
     }
 
+    const UNSUBSCRIBE_LINK = 'https://proositechnical-bot.github.io/proosistem/?unsubscribe=1';
+    const UNSUBSCRIBE_FOOTER = `---\nΑν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, μπορείς να διαγραφείς αυτόματα εδώ:\n${UNSUBSCRIBE_LINK}`;
+
+    async function toggleAdminUnsubscribe(emailLower, doUnsub) {
+      if (doUnsub) {
+        if (!confirm(`Να εξαιρεθεί το ${emailLower} από μελλοντικά προωθητικά emails (Unsubscribe);`)) return;
+        const { error } = await db.from('email_unsubscribes').upsert({ email: emailLower });
+        if (error) { alert('Σφάλμα (έλεγξε ότι έτρεξες το SQL για email_unsubscribes): ' + error.message); return; }
+        showToast(`Το ${emailLower} αφαιρέθηκε από τη λίστα BCC.`);
+      } else {
+        const { error } = await db.from('email_unsubscribes').delete().eq('email', emailLower);
+        if (error) { alert('Σφάλμα: ' + error.message); return; }
+        showToast(`Το ${emailLower} επανεγγράφηκε στη λίστα ενημερώσεων.`);
+      }
+      await loadAllData();
+      renderStudentsList();
+    }
+
+    function appendUnsubscribeLine() {
+      const ta = document.getElementById('promoBody');
+      if (!ta) return;
+      if (ta.value.includes('?unsubscribe=1')) {
+        showToast('Ο σύνδεσμος Unsubscribe υπάρχει ήδη στο κείμενο.');
+        return;
+      }
+      ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + UNSUBSCRIBE_FOOTER;
+    }
+
     function applyPromoTemplate(kind) {
       const sig = `Με εκτίμηση,
 Η Ομάδα της Πρόωσης
 Πανεπιστημιακά Μαθήματα
 Παπαστράτου 67, Πειραιάς 185 45
 2104446072, 2130461847, 6972411226
-info@proosistem.gr | www.proosistem.gr`;
+info@proosistem.gr | www.proosistem.gr
+
+${UNSUBSCRIBE_FOOTER}`;
       if (kind === 'promo') {
         document.getElementById('promoSubject').value = 'Ειδική Προσφορά — ΠΡΟΩΣΗ Πανεπιστημιακά Μαθήματα';
         document.getElementById('promoBody').value = `Καλησπέρα!
