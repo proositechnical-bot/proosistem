@@ -1002,6 +1002,72 @@
     </div>
   </div>
 
+  <!-- 15. Modal Ρυθμίσεων Έξυπνου Ελέγχου Αιτημάτων (Admin) -->
+  <div id="reqAdvisorSettingsModal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white w-full max-w-xl rounded-2xl p-5 space-y-3.5 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <h2 class="font-bold text-lg text-slate-900">⚙️ Ρυθμίσεις Έξυπνου Ελέγχου Αιτημάτων</h2>
+          <p class="text-xs text-slate-500">Όρισε τα χρονικά όρια και τις λέξεις-κλειδιά (χωρισμένες με κόμμα). Αποθηκεύονται αυτόματα στον browser σου.</p>
+        </div>
+        <button onclick="closeModal('reqAdvisorSettingsModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none px-1">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+        <div>
+          <label class="text-xs font-semibold text-slate-700">🟠 Όριο ημερών χωρίς σχόλιο καθηγητή</label>
+          <input id="advNoCommentDays" type="number" min="0" max="60" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold bg-white" />
+          <p class="text-[10px] text-slate-400 mt-0.5">Ειδοποίηση αν περάσουν αυτές οι ημέρες χωρίς σημείωση.</p>
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-700">🟡 Όριο ημερών παγωμένου follow-up</label>
+          <input id="advStaleDays" type="number" min="1" max="90" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold bg-white" />
+          <p class="text-[10px] text-slate-400 mt-0.5">Ημέρες από την τελευταία ημ/νία σχολίου ή αιτήματος.</p>
+        </div>
+      </div>
+
+      <div class="space-y-2.5 text-xs">
+        <div>
+          <label class="font-bold text-rose-800">🔴 Λέξεις-κλειδιά Κινδύνου / Άρνησης</label>
+          <input id="advKwRisk" type="text" class="w-full mt-1 border border-rose-200 rounded-lg p-2 text-xs bg-rose-50/30" />
+        </div>
+        <div>
+          <label class="font-bold text-amber-800">🟡 Λέξεις-κλειδιά Αναμονής Απάντησης Φοιτητή</label>
+          <input id="advKwWait" type="text" class="w-full mt-1 border border-amber-200 rounded-lg p-2 text-xs bg-amber-50/30" />
+        </div>
+        <div>
+          <label class="font-bold text-purple-800">🟣 Λέξεις-κλειδιά Αναμονής για Τμήμα</label>
+          <input id="advKwGroup" type="text" class="w-full mt-1 border border-purple-200 rounded-lg p-2 text-xs bg-purple-50/30" />
+        </div>
+        <div>
+          <label class="font-bold text-emerald-800">🟢 Λέξεις-κλειδιά Ετοιμότητας για Έναρξη</label>
+          <input id="advKwReady" type="text" class="w-full mt-1 border border-emerald-200 rounded-lg p-2 text-xs bg-emerald-50/30" />
+        </div>
+        <div>
+          <label class="font-bold text-blue-800">🔵 Λέξεις-κλειδιά Μελλοντικών / Προγραμματισμένων</label>
+          <input id="advKwFuture" type="text" class="w-full mt-1 border border-blue-200 rounded-lg p-2 text-xs bg-blue-50/30" />
+        </div>
+      </div>
+
+      <div class="space-y-2 bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+        <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+          <input id="advExcludeFuture" type="checkbox" class="w-4 h-4 rounded accent-red-800" />
+          <span>Ξεχωριστή κατηγορία «🔵 Μελλοντικά» (Εαρινό, Κατατακτήριες, Ιανουάριος κ.λπ.)</span>
+        </label>
+        <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+          <input id="advEnableNtfy" type="checkbox" class="w-4 h-4 rounded accent-red-800" />
+          <span>Εμφάνιση κουμπιού αποστολής υπενθύμισης μέσω ntfy</span>
+        </label>
+      </div>
+
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button type="button" onclick="resetReqAdvisorConfig()" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 font-bold text-xs hover:bg-slate-100">↺ Προεπιλογές</button>
+        <button type="button" onclick="closeModal('reqAdvisorSettingsModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700 text-xs">Ακύρωση</button>
+        <button type="button" onclick="saveReqAdvisorSettings()" class="flex-1 py-2.5 rounded-xl bg-red-800 text-white font-bold text-xs shadow-sm active:scale-95 transition">💾 Αποθήκευση</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Multi-Select Dropdown για Κατάσταση Αιτημάτων -->
   <div id="reqStatusDropdownMenu" class="hidden fixed z-50 bg-slate-800 text-white border border-slate-600 rounded-xl shadow-2xl p-2 min-w-[215px] space-y-1 text-xs"></div>
 
@@ -3044,6 +3110,8 @@
                 ${hasAnyFilter ? `<button onclick="resetRequestFilters()" class="px-3 py-1.5 rounded-xl font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">↺ Καθαρισμός Φίλτρων</button>` : ''}
               </div>
             </div>
+
+            ${renderReqAdvisorPanel()}
 
             <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
               <div class="overflow-x-auto">
@@ -9023,6 +9091,387 @@ Please consider the environment before printing this email.`;
       });
       widgetDiv.appendChild(script);
       wrap.appendChild(widgetDiv);
+    }
+
+
+    // ================= ΕΞΥΠΝΟΣ ΕΛΕΓΧΟΣ ΑΙΤΗΜΑΤΩΝ (SMART ADVISOR) =================
+    const REQ_ADVISOR_DEFAULTS = {
+      noCommentDays: 2,
+      staleFollowupDays: 7,
+      kwRisk: 'δε θα την αναλάβω, δε θα τον αναλάβω, δε θα αναλάβω, δεν θα αναλάβω, δεν μπορώ, δια ζώσης, αδυναμία, δεν αναλαμβάνω',
+      kwWait: 'θα με πάρει, θα δει ώρες, θα επικοινωνήσει, θα ενημερώσει, θα δει, αναμένω',
+      kwGroup: 'τμήμα, συμφοιτητ, φίλη, φίλος, άλλο άτομο, ομαδικό',
+      kwReady: 'έστειλε υλικό, έναρξη, υλικό, κανονίσουμε, ξεκινήσει, 15/12',
+      kwFuture: 'ιανουάριο, ιανουαρίου, φεβρουάριο, εαρινό, μάιο, μάιος, ιούνιο, κατατακτήριες',
+      excludeFuture: true,
+      enableNtfy: true
+    };
+
+    let reqAdvisorOpen = false;
+    let reqAdvisorFilter = 'URGENT';
+
+    function getReqAdvisorConfig() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('proosi_req_advisor_cfg_v1') || '{}');
+        return { ...REQ_ADVISOR_DEFAULTS, ...saved };
+      } catch {
+        return { ...REQ_ADVISOR_DEFAULTS };
+      }
+    }
+
+    function saveReqAdvisorConfigObj(cfg) {
+      try {
+        localStorage.setItem('proosi_req_advisor_cfg_v1', JSON.stringify(cfg));
+      } catch {}
+    }
+
+    function normGreekForAdvisor(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function parseAdvisorKeywords(csv) {
+      return String(csv || '')
+        .split(',')
+        .map(s => normGreekForAdvisor(s))
+        .filter(Boolean);
+    }
+
+    function matchesAnyAdvisorKw(normText, kwList) {
+      if (!normText || !kwList.length) return false;
+      return kwList.some(kw => normText.includes(kw));
+    }
+
+    function calcDaysSinceIso(isoDateStr) {
+      if (!isoDateStr) return 0;
+      const d = new Date(String(isoDateStr).slice(0, 10) + 'T00:00:00');
+      if (isNaN(d.getTime())) return 0;
+      return Math.max(0, Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24)));
+    }
+
+    function courseTokensForMatch(title) {
+      const stop = new Set(['και', 'του', 'της', 'των', 'στην', 'στον', 'στα', 'στις', 'με', 'για', 'πολιτικων', 'μηχανικων', 'οικονομικων', 'επιστημων', 'εξ', 'εξαμηνο']);
+      return normGreekForAdvisor(title)
+        .replace(/[^a-zα-ω0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(w => w.length >= 4 && !stop.has(w));
+    }
+
+    function evaluatePendingRequests() {
+      const cfg = getReqAdvisorConfig();
+      const kwRisk = parseAdvisorKeywords(cfg.kwRisk);
+      const kwWait = parseAdvisorKeywords(cfg.kwWait);
+      const kwGroup = parseAdvisorKeywords(cfg.kwGroup);
+      const kwReady = parseAdvisorKeywords(cfg.kwReady);
+      const kwFuture = parseAdvisorKeywords(cfg.kwFuture);
+
+      const pendingReqs = requests.filter(r => r.status === 'ΕΚΚΡΕΜΕΣ');
+      const activeStudentIds = new Set(
+        requests
+          .filter(r => r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')
+          .map(r => r.student_id)
+      );
+
+      // Εντοπισμός πιθανών ταιριασμάτων για τμήμα μεταξύ εκκρεμών
+      const groupMatchesMap = {};
+      pendingReqs.forEach(r1 => {
+        const inst1 = normGreekForAdvisor(r1.institution_snapshot || r1.students?.institution || '');
+        const tok1 = courseTokensForMatch(r1.course_title_snapshot || '');
+        if (!tok1.length) return;
+        const peers = pendingReqs.filter(r2 => {
+          if (r2.id === r1.id || r2.student_id === r1.student_id) return false;
+          const inst2 = normGreekForAdvisor(r2.institution_snapshot || r2.students?.institution || '');
+          if (inst1 && inst2 && inst1 !== inst2) return false;
+          const tok2 = courseTokensForMatch(r2.course_title_snapshot || '');
+          const common = tok1.filter(t => tok2.includes(t));
+          return common.length >= Math.min(2, tok1.length) || (tok1.length === 1 && tok2.includes(tok1[0]));
+        });
+        if (peers.length) {
+          groupMatchesMap[r1.id] = peers.map(p => `${p.students?.last_name || ''} ${p.students?.first_name || ''} (#${p.request_number || '—'})`.trim());
+        }
+      });
+
+      const items = pendingReqs.map(r => {
+        const s = r.students || {};
+        const parsed = parseTutorNote(r.tutor_notes);
+        const hasNote = Boolean(parsed.text);
+        const daysSinceReq = getRequestPendingDays(r);
+        const daysSinceNote = parsed.date ? calcDaysSinceIso(parsed.date) : daysSinceReq;
+
+        const normNote = normGreekForAdvisor(parsed.text);
+        const normAdmin = normGreekForAdvisor(r.student_comments);
+        const normProg = normGreekForAdvisor(r.desired_program || r.lesson_type);
+        const normSem = normGreekForAdvisor(getRecordSemester(r));
+        const normAll = `${normNote} ${normAdmin} ${normProg} ${normSem}`;
+
+        const isFutureSem = isFutureSemester(getRecordSemester(r));
+        const isFuture = isFutureSem || matchesAnyAdvisorKw(normAll, kwFuture);
+        const isRisk = matchesAnyAdvisorKw(`${normNote} ${normAdmin}`, kwRisk);
+        const isReady = matchesAnyAdvisorKw(`${normNote} ${normAdmin}`, kwReady);
+        const isGroup = matchesAnyAdvisorKw(`${normNote} ${normAdmin} ${normProg}`, kwGroup);
+        const isWaitStudent = matchesAnyAdvisorKw(`${normNote} ${normAdmin}`, kwWait);
+        const isActiveStudent = activeStudentIds.has(r.student_id);
+        const groupPeers = groupMatchesMap[r.id] || [];
+
+        let category = 'FRESH';
+        let priority = 7;
+        let badge = '⚪ Πρόσφατο';
+        let badgeCls = 'bg-slate-100 text-slate-600 border-slate-200';
+        let cardCls = 'border-slate-200 bg-white';
+        let reason = `Ανοιχτό ${daysSinceReq} ημ. — εντός ορίων.`;
+        let action = 'Παρακολούθηση — δεν απαιτείται άμεση ενέργεια.';
+        let suggestedMsg = '';
+
+        const studentName = `${s.last_name || ''} ${s.first_name || ''}`.trim();
+        const tutorName = r.alt_tutor_name || r.tutors?.short_name || 'Χωρίς ανάθεση';
+        const course = r.course_title_snapshot || '';
+
+        if (isRisk) {
+          category = 'RISK';
+          priority = 1;
+          badge = '🔴 Κίνδυνος / Άρνηση';
+          badgeCls = 'bg-rose-100 text-rose-800 border-rose-300';
+          cardCls = 'border-rose-300 bg-rose-50/40';
+          reason = 'Εντοπίστηκε ένδειξη αδυναμίας/άρνησης ή ασυμβατότητας στα σχόλια.';
+          action = 'Άμεση ανάθεση σε εφεδρικό καθηγητή ή ενημέρωση κατάστασης σε ΑΡΝΗΣΗ / ΑΚΥΡΩΘΗΚΕ.';
+          suggestedMsg = `Καλησπέρα! Για το αίτημα #${r.request_number || ''} (${studentName} — ${course}), είδαμε το σχόλιο ότι δεν μπορεί να αναληφθεί. Θα το προωθήσουμε σε εφεδρικό καθηγητή.`;
+        } else if (cfg.excludeFuture && isFuture) {
+          category = 'FUTURE';
+          priority = 6;
+          badge = '🔵 Μελλοντικό';
+          badgeCls = 'bg-blue-50 text-blue-800 border-blue-200';
+          cardCls = 'border-blue-200 bg-blue-50/20';
+          reason = `Προγραμματισμένο για μελλοντική περίοδο (${getRecordSemester(r)}).`;
+          action = 'Διατήρηση σε αναμονή — βάλε υπενθύμιση για follow-up λίγο πριν την προγραμματισμένη έναρξη.';
+          suggestedMsg = `Καλησπέρα ${s.first_name || ''}! Υπενθύμιση από ΠΡΟΩΣΗ STEM για το μάθημα ${course} που είχαμε πει να ξεκινήσουμε. Θέλεις να κανονίσουμε τις μέρες/ώρες;`;
+        } else if (!hasNote && daysSinceReq >= Number(cfg.noCommentDays || 0)) {
+          category = 'NO_COMMENT';
+          priority = 2;
+          badge = '🟠 Χωρίς Σχόλιο';
+          badgeCls = 'bg-orange-100 text-orange-900 border-orange-300';
+          cardCls = 'border-orange-300 bg-orange-50/40';
+          reason = `Καμία σημείωση καθηγητή εδώ και ${daysSinceReq} ημέρες (όριο: ${cfg.noCommentDays} ημ.).`;
+          action = `Στείλε υπενθύμιση στον/στην ${tutorName} να επικοινωνήσει με τον φοιτητή και να γράψει σχόλιο.`;
+          suggestedMsg = `Καλησπέρα ${tutorName}! Έχουμε κάποιο νέο από την επικοινωνία με ${studentName} (#${r.request_number || ''} — ${course}); Όποτε μπορέσεις ενημέρωσε το σχόλιο στην εφαρμογή.`;
+        } else if (isReady) {
+          category = 'READY';
+          priority = daysSinceNote >= Number(cfg.staleFollowupDays || 7) ? 2 : 5;
+          badge = daysSinceNote >= Number(cfg.staleFollowupDays || 7) ? '🟢 Έτοιμο (Καθυστέρηση)' : '🟢 Έτοιμο για Κλείσιμο';
+          badgeCls = 'bg-emerald-100 text-emerald-800 border-emerald-300';
+          cardCls = 'border-emerald-300 bg-emerald-50/30';
+          reason = parsed.date
+            ? `Θετική εξέλιξη / υλικό (τελευταίο σχόλιο πριν ${daysSinceNote} ημ.).`
+            : `Θετική εξέλιξη / υλικό στα σχόλια (αίτημα πριν ${daysSinceReq} ημ.).`;
+          action = daysSinceNote >= Number(cfg.staleFollowupDays || 7)
+            ? `Πέρασαν ${daysSinceNote} ημ. από το τελευταίο σχόλιο — κλείσε άμεσα την 1η ημερομηνία έναρξης & κάνε το OK.`
+            : 'Οριστικοποίηση 1ου μαθήματος με τον καθηγητή και αλλαγή κατάστασης σε OK.';
+          suggestedMsg = `Καλησπέρα ${tutorName}! Για ${studentName} (${course}) που έστειλε υλικό/θέλει έναρξη, κλείσαμε ημερομηνία για το 1ο μάθημα;`;
+        } else if (isGroup) {
+          category = 'GROUP';
+          priority = groupPeers.length ? 3 : 4;
+          badge = groupPeers.length ? '🟣 Τμήμα (Ταίριασμα!)' : '🟣 Αναμονή Τμήματος';
+          badgeCls = 'bg-purple-100 text-purple-800 border-purple-300';
+          cardCls = 'border-purple-300 bg-purple-50/30';
+          reason = groupPeers.length
+            ? `Ενδιαφέρεται για τμήμα — βρέθηκε κοινό εκκρεμές μάθημα με: ${groupPeers.join(', ')}.`
+            : `Αναμονή για τμήμα εδώ και ${daysSinceReq} ημ. χωρίς 2ο εκκρεμές άτομο στο ίδιο μάθημα.`;
+          action = groupPeers.length
+            ? `Συνδύασε τους φοιτητές (${groupPeers.join(', ')}) για άμεση έναρξη τμήματος!`
+            : 'Πρότεινε έναρξη με ιδιαίτερο ή ρώτησε αν έχει συμφοιτητή/φίλο για τμήμα.';
+          suggestedMsg = groupPeers.length
+            ? `Καλησπέρα ${tutorName}! Υπάρχει ταίριασμα για τμήμα στο ${course} (${studentName} + ${groupPeers.join(', ')}). Μπορούμε να το ξεκινήσουμε;`
+            : `Καλησπέρα ${s.first_name || ''}! Για το ${course} που μας είχες πει για τμήμα, προς το παρόν δεν έχει συμπληρωθεί 2ο άτομο — θέλεις να ξεκινήσουμε ιδιαίτερο ή έχεις κάποιον συμφοιτητή;`;
+        } else if (daysSinceNote >= Number(cfg.staleFollowupDays || 7) || isWaitStudent) {
+          category = 'STALE';
+          priority = 3;
+          badge = '🟡 Παγωμένο Follow-up';
+          badgeCls = 'bg-amber-100 text-amber-900 border-amber-300';
+          cardCls = 'border-amber-300 bg-amber-50/40';
+          reason = isWaitStudent
+            ? `Ο φοιτητής είπε ότι θα επικοινωνήσει (${daysSinceNote} ημ. από την τελευταία ενημέρωση).`
+            : `Τελευταία ενημέρωση πριν ${daysSinceNote} ημέρες (όριο: ${cfg.staleFollowupDays} ημ.).`;
+          action = 'Κάνε ένα σύντομο follow-up στον φοιτητή ή ρώτα τον καθηγητή αν προχωράει ή αν πρέπει να κλείσει ως ΑΚΥΡΩΘΗΚΕ.';
+          suggestedMsg = `Καλησπέρα ${tutorName}! Για ${studentName} (#${r.request_number || ''} — ${course}) έχουν περάσει ${daysSinceNote} ημέρες από την τελευταία ενημέρωση. Έχουμε κάποιο νέο ή να το κλείσουμε;`;
+        } else {
+          suggestedMsg = `Καλησπέρα ${tutorName}! Κάποιο νέο για ${studentName} (#${r.request_number || ''} — ${course});`;
+        }
+
+        return {
+          req: r,
+          studentName,
+          tutorName,
+          course,
+          inst: r.institution_snapshot || s.institution || '',
+          parsedNote: parsed,
+          daysSinceReq,
+          daysSinceNote,
+          isActiveStudent,
+          category,
+          priority,
+          badge,
+          badgeCls,
+          cardCls,
+          reason,
+          action,
+          suggestedMsg
+        };
+      });
+
+      items.sort((a, b) => (a.priority - b.priority) || (b.daysSinceNote - a.daysSinceNote));
+      return items;
+    }
+
+    function renderReqAdvisorPanel() {
+      const cfg = getReqAdvisorConfig();
+      const items = evaluatePendingRequests();
+      const counts = {
+        RISK: items.filter(x => x.category === 'RISK').length,
+        NO_COMMENT: items.filter(x => x.category === 'NO_COMMENT').length,
+        STALE: items.filter(x => x.category === 'STALE').length,
+        GROUP: items.filter(x => x.category === 'GROUP').length,
+        READY: items.filter(x => x.category === 'READY').length,
+        FUTURE: items.filter(x => x.category === 'FUTURE').length,
+        FRESH: items.filter(x => x.category === 'FRESH').length
+      };
+      const urgentCount = counts.RISK + counts.NO_COMMENT + counts.STALE + counts.GROUP;
+
+      const shown = items.filter(x => {
+        if (reqAdvisorFilter === 'ALL') return true;
+        if (reqAdvisorFilter === 'URGENT') return ['RISK', 'NO_COMMENT', 'STALE', 'GROUP'].includes(x.category);
+        return x.category === reqAdvisorFilter;
+      });
+
+      const pillBtn = (key, label, cnt, activeCls) => {
+        const isAct = reqAdvisorFilter === key;
+        return `<button type="button" onclick="reqAdvisorFilter='${key}'; reqAdvisorOpen=true; render();" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${isAct ? activeCls : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}">${label} (${cnt})</button>`;
+      };
+
+      const cardsHtml = shown.length ? shown.map(item => {
+        const r = item.req;
+        const msgEsc = encodeURIComponent(item.suggestedMsg);
+        const ntfyTitleEsc = encodeURIComponent(`Υπενθύμιση #${r.request_number || ''} (${item.tutorName})`);
+        return `
+          <div class="rounded-xl p-3 border ${item.cardCls} space-y-1.5 text-xs">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${item.badgeCls}">${item.badge}</span>
+                <span class="font-extrabold text-slate-700">#${r.request_number || '—'}</span>
+                <span class="font-bold text-slate-900">${item.studentName}</span>
+                ${item.isActiveStudent ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Ενεργός Φοιτ.</span>' : ''}
+                <span class="text-[10px] text-slate-500">• ${item.inst} — ${item.course}</span>
+              </div>
+              <div class="text-[10px] font-bold text-red-800 shrink-0">👨‍🏫 ${item.tutorName} • ⏳ ${item.daysSinceReq} ημ.</div>
+            </div>
+
+            <div class="text-[11px] text-slate-600 bg-white/80 rounded-lg px-2.5 py-1.5 border border-slate-200/70 space-y-0.5">
+              <div><strong>Σχόλιο Καθηγητή:</strong> ${item.parsedNote.text ? `${item.parsedNote.date ? `<span class="text-red-800 font-bold">[${item.parsedNote.date}]</span> ` : ''}${item.parsedNote.text}` : '<span class="text-rose-700 italic">Χωρίς σχόλιο</span>'}</div>
+              ${r.student_comments ? `<div><strong>Διοίκηση:</strong> ${r.student_comments}</div>` : ''}
+            </div>
+
+            <div class="flex flex-wrap justify-between items-center gap-2 pt-0.5">
+              <div class="text-[11px] text-slate-800">
+                <span class="font-extrabold text-slate-900">💡 Κίνηση:</span> ${item.action}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button type="button" onclick="openEditRequestModal('${r.id}')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-800">✏️ Επεξεργασία</button>
+                <button type="button" onclick="sendRequestMessage('${r.id}', true)" class="px-2.5 py-1 rounded-lg border border-purple-300 bg-purple-50 hover:bg-purple-100 text-[11px] font-bold text-purple-800">💜 Υπενθύμιση</button>
+                <button type="button" onclick="copyTextToClipboard(decodeURIComponent('${msgEsc}'), 'Το προτεινόμενο μήνυμα αντιγράφηκε!')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[11px] font-bold text-slate-700">📋 Μήνυμα</button>
+                ${cfg.enableNtfy ? `<button type="button" onclick="sendAdvisorNtfy(decodeURIComponent('${ntfyTitleEsc}'), decodeURIComponent('${msgEsc}'))" class="px-2.5 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[11px] font-bold text-amber-900">🔔 ntfy</button>` : ''}
+              </div>
+            </div>
+          </div>`;
+      }).join('') : '<p class="text-center text-xs text-slate-400 py-4">Δεν υπάρχουν εκκρεμή αιτήματα σε αυτή την κατηγορία.</p>';
+
+      return `
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <button type="button" onclick="reqAdvisorOpen = !reqAdvisorOpen; render();" class="flex items-center gap-2 text-left">
+              <span class="text-sm font-extrabold text-slate-900">🧠 Έξυπνος Έλεγχος Αιτημάτων</span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${urgentCount > 0 ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800'}">${urgentCount} χρειάζονται δράση</span>
+              <span class="text-xs font-bold text-slate-500">${reqAdvisorOpen ? '▴ Σύμπτυξη' : '▾ Άνοιγμα'}</span>
+            </button>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${counts.RISK > 0 ? `<button type="button" onclick="reqAdvisorFilter='RISK'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-800 border border-rose-200">🔴 ${counts.RISK}</button>` : ''}
+              ${counts.NO_COMMENT > 0 ? `<button type="button" onclick="reqAdvisorFilter='NO_COMMENT'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-orange-100 text-orange-900 border border-orange-200">🟠 ${counts.NO_COMMENT}</button>` : ''}
+              ${counts.STALE > 0 ? `<button type="button" onclick="reqAdvisorFilter='STALE'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200">🟡 ${counts.STALE}</button>` : ''}
+              ${counts.GROUP > 0 ? `<button type="button" onclick="reqAdvisorFilter='GROUP'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800 border border-purple-200">🟣 ${counts.GROUP}</button>` : ''}
+              ${counts.READY > 0 ? `<button type="button" onclick="reqAdvisorFilter='READY'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 ${counts.READY}</button>` : ''}
+              ${counts.FUTURE > 0 ? `<button type="button" onclick="reqAdvisorFilter='FUTURE'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-800 border border-blue-200">🔵 ${counts.FUTURE}</button>` : ''}
+              <button type="button" onclick="openReqAdvisorSettings()" class="ml-1 px-2.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700">⚙️ Ρυθμίσεις</button>
+            </div>
+          </div>
+
+          ${reqAdvisorOpen ? `
+            <div class="p-3.5 space-y-3">
+              <div class="flex flex-wrap gap-1.5 items-center">
+                ${pillBtn('URGENT', '🔥 Για Δράση', urgentCount, 'bg-red-800 text-white border-red-800')}
+                ${pillBtn('RISK', '🔴 Κίνδυνος', counts.RISK, 'bg-rose-700 text-white border-rose-700')}
+                ${pillBtn('NO_COMMENT', '🟠 Χωρίς Σχόλιο', counts.NO_COMMENT, 'bg-orange-600 text-white border-orange-600')}
+                ${pillBtn('STALE', '🟡 Follow-up', counts.STALE, 'bg-amber-600 text-white border-amber-600')}
+                ${pillBtn('GROUP', '🟣 Τμήμα', counts.GROUP, 'bg-purple-700 text-white border-purple-700')}
+                ${pillBtn('READY', '🟢 Έτοιμα', counts.READY, 'bg-emerald-700 text-white border-emerald-700')}
+                ${pillBtn('FUTURE', '🔵 Μελλοντικά', counts.FUTURE, 'bg-blue-700 text-white border-blue-700')}
+                ${pillBtn('ALL', 'Όλα τα Εκκρεμή', items.length, 'bg-slate-800 text-white border-slate-800')}
+              </div>
+              <div class="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                ${cardsHtml}
+              </div>
+            </div>
+          ` : ''}
+        </div>`;
+    }
+
+    function openReqAdvisorSettings() {
+      const cfg = getReqAdvisorConfig();
+      document.getElementById('advNoCommentDays').value = cfg.noCommentDays;
+      document.getElementById('advStaleDays').value = cfg.staleFollowupDays;
+      document.getElementById('advKwRisk').value = cfg.kwRisk;
+      document.getElementById('advKwWait').value = cfg.kwWait;
+      document.getElementById('advKwGroup').value = cfg.kwGroup;
+      document.getElementById('advKwReady').value = cfg.kwReady;
+      document.getElementById('advKwFuture').value = cfg.kwFuture;
+      document.getElementById('advExcludeFuture').checked = cfg.excludeFuture !== false;
+      document.getElementById('advEnableNtfy').checked = cfg.enableNtfy !== false;
+      document.getElementById('reqAdvisorSettingsModal').classList.remove('hidden');
+    }
+
+    function saveReqAdvisorSettings() {
+      const cfg = {
+        noCommentDays: Math.max(0, Number(document.getElementById('advNoCommentDays').value || 0)),
+        staleFollowupDays: Math.max(1, Number(document.getElementById('advStaleDays').value || 7)),
+        kwRisk: document.getElementById('advKwRisk').value.trim(),
+        kwWait: document.getElementById('advKwWait').value.trim(),
+        kwGroup: document.getElementById('advKwGroup').value.trim(),
+        kwReady: document.getElementById('advKwReady').value.trim(),
+        kwFuture: document.getElementById('advKwFuture').value.trim(),
+        excludeFuture: document.getElementById('advExcludeFuture').checked,
+        enableNtfy: document.getElementById('advEnableNtfy').checked
+      };
+      saveReqAdvisorConfigObj(cfg);
+      closeModal('reqAdvisorSettingsModal');
+      showToast('Οι ρυθμίσεις του Έξυπνου Ελέγχου αποθηκεύτηκαν!');
+      render();
+    }
+
+    function resetReqAdvisorConfig() {
+      if (!confirm('Επαναφορά των παραμέτρων στις προεπιλεγμένες τιμές;')) return;
+      saveReqAdvisorConfigObj({ ...REQ_ADVISOR_DEFAULTS });
+      openReqAdvisorSettings();
+      showToast('Επαναφορά προεπιλογών!');
+      render();
+    }
+
+    function sendAdvisorNtfy(title, msg) {
+      if (!NTFY_TOPIC) { alert('Δεν έχει οριστεί NTFY_TOPIC.'); return; }
+      fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+        method: 'POST',
+        body: `🧠 ${title}\n${msg}`
+      })
+        .then(() => showToast('✓ Η υπενθύμιση στάλθηκε στο ntfy!'))
+        .catch(() => alert('Αποτυχία αποστολής στο ntfy.'));
     }
 
 checkSession();
