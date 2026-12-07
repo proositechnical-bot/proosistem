@@ -516,6 +516,12 @@
         </label>
       </div>
 
+      <div id="pmPaidByWrap" class="hidden bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 space-y-1">
+        <label class="text-xs font-semibold text-indigo-900">Ποιος έκανε την πληρωμή; (Πηγή)</label>
+        <select id="pmPaidByTutorSelect" class="w-full mt-0.5 border border-indigo-200 rounded-lg p-2 text-xs font-bold bg-white text-slate-800"></select>
+        <p class="text-[10px] text-indigo-800/80 leading-snug">Αν πληρώθηκε προσωπικά από εσένα ή τον Γιάννη, <strong>δεν</strong> αφαιρείται από το Τρέχον Ταμείο αλλά προστίθεται ως υπόλοιπο προς εμάς.</p>
+      </div>
+
       <div>
         <label class="text-xs font-semibold text-slate-600">Σημείωση / Περιγραφή</label>
         <input id="pmNotes" type="text" placeholder="π.χ. Προκαταβολή πακέτου / Εξόφληση" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
@@ -2075,10 +2081,17 @@
       }
     }
 
+    function getTutorFrontedTotal(tutorId) {
+      return +payments
+        .filter(p => p.paid_by_tutor_id === tutorId && (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE'))
+        .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+    }
+
     function getTutorBalance(tutorId) {
       const earned = logs.filter(l => l.tutor_id === tutorId).reduce((s, l) => s + Number(l.tutor_earning || 0), 0);
+      const fronted = getTutorFrontedTotal(tutorId);
       const paid = payments.filter(p => p.tutor_id === tutorId && p.type === 'TUTOR_PAYOUT').reduce((s, p) => s + Number(p.amount || 0), 0);
-      return +(earned - paid).toFixed(2);
+      return +(earned + fronted - paid).toFixed(2);
     }
 
     function renderSemesterResultsBlock(totalStudentDebtAll = 0) {
@@ -2103,7 +2116,7 @@
         .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
 
       const plirwmesKathigiton = +semPayments
-        .filter(p => p.type === 'TUTOR_PAYOUT')
+        .filter(p => p.type === 'TUTOR_PAYOUT' && !p.paid_by_tutor_id)
         .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
 
       const tutorEarnedSem = +semLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
@@ -2130,7 +2143,10 @@
       // Καθαρό Αποτέλεσμα (αν εισπραχθούν οι οφειλές φοιτητών & πληρωθούν όλες οι αμοιβές καθηγητών + φόρος)
       const expectedEsodaFull = +(esoda + ofeilesPeriodou).toFixed(2);
       const netFullResult = +(expectedEsodaFull - synolikaExodaFull - estTax).toFixed(2);
-      const rawCashDiff = +(esoda - (leitourgikaExoda + plirwmesKathigiton)).toFixed(2);
+      const cashOutSem = +semPayments
+        .filter(p => (p.type === 'EXPENSE' || p.type === 'TUTOR_PAYOUT') && !p.paid_by_tutor_id)
+        .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const rawCashDiff = +(esoda - cashOutSem).toFixed(2);
 
       // Αιτήματα περιόδου (στο τρέχον εξάμηνο συμπεριλαμβάνονται και οι ενεργές/εκκρεμείς Κατατακτήριες)
       const isCurSemSelected = selectedPeriod === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
@@ -3205,7 +3221,7 @@
 
         else if (currentTab === 'admin_cash') {
           const totalIn = payments.filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME').reduce((s, p) => s + Number(p.amount || 0), 0);
-          const totalOut = payments.filter(p => p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE').reduce((s, p) => s + Number(p.amount || 0), 0);
+          const totalOut = payments.filter(p => (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE') && !p.paid_by_tutor_id).reduce((s, p) => s + Number(p.amount || 0), 0);
           const cashNow = +(totalIn - totalOut).toFixed(2);
 
           const periodReqs = requests.filter(r => r.status !== 'ΑΚΥΡΩΘΗΚΕ' && matchesPeriod(r, selectedPeriod));
@@ -3268,14 +3284,20 @@
                 <h3 class="font-bold text-sm text-slate-800">Υπόλοιπα Καθηγητών</h3>
                 <span class="text-xs font-extrabold text-red-700">${totalTutorOwed} €</span>
               </div>
-              ${tutorOwed.length ? tutorOwed.map(t => `
+              ${tutorOwed.length ? tutorOwed.map(t => {
+                const frontedAmt = getTutorFrontedTotal(t.id);
+                return `
                 <div class="flex justify-between items-center py-2 border-b last:border-0 border-slate-100 gap-2">
-                  <p class="font-bold text-sm">${t.short_name}</p>
+                  <div>
+                    <p class="font-bold text-sm">${t.short_name}</p>
+                    ${frontedAmt > 0 ? `<p class="text-[10px] font-semibold text-indigo-700">💳 Περιλαμβάνει ${frontedAmt}€ από πληρωμές/έξοδα</p>` : ''}
+                  </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <span class="font-extrabold text-red-700 text-sm">${t.bal}€</span>
                     <button onclick="openPaymentModal('TUTOR_PAYOUT', '${t.id}', ${t.bal})" class="text-xs bg-slate-800 text-white px-2.5 py-1.5 rounded-lg font-semibold">Εξόφληση</button>
                   </div>
-                </div>`).join('') : '<p class="text-xs text-slate-400">Όλοι οι καθηγητές είναι εξοφλημένοι.</p>'}
+                </div>`;
+              }).join('') : '<p class="text-xs text-slate-400">Όλοι οι καθηγητές είναι εξοφλημένοι.</p>'}
             </div>`;
 
           container.innerHTML = `
@@ -3395,6 +3417,10 @@
                    ${p.has_invoice ? '✓ Τιμολόγιο' : '+ Τιμολόγιο'}
                  </button>`
               : '';
+            const paidByObj = p.paid_by_tutor_id ? tutors.find(t => t.id === p.paid_by_tutor_id) : null;
+            const paidByBadge = paidByObj
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-indigo-50 text-indigo-800 border-indigo-200">💳 Πλήρωσε: ${paidByObj.short_name} (→ υπόλοιπο)</span>`
+              : '';
 
             const receiptLinks = (p.type === 'STUDENT_PAYMENT' && p.receipt_url)
               ? `<div class="flex items-center gap-2 mt-1 flex-wrap">
@@ -3416,6 +3442,7 @@
                     <span class="text-[11px] text-slate-400">${p.payment_date}</span>
                     <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${semTag}</span>
                     ${invoiceToggle}
+                    ${paidByBadge}
                   </div>
                   <p class="font-bold text-sm mt-0.5">${label}</p>
                   ${subNote ? `<p class="text-xs text-slate-500">${subNote}</p>` : ''}
@@ -3429,6 +3456,7 @@
                     <button onclick="openEditPaymentModal('${p.id}')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία κίνησης">✏️</button>
                     ${p.type === 'EXPENSE' ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή εξόδου">🗑️</button>` : ''}
                   </div>
+                  ${paidByObj ? `<div class="text-[10px] font-semibold text-indigo-700">Εκτός ταμείου</div>` : ''}
                   ${p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : ''}
                 </div>
               </div>`;
@@ -6867,6 +6895,19 @@ Please consider the environment before printing this email.`;
       }
     }
 
+    function populatePaidByOptions(selectedId = '') {
+      const sel = document.getElementById('pmPaidByTutorSelect');
+      if (!sel) return;
+      const owners = tutors.filter(t => t.role === 'admin' && t.is_active !== false);
+      const list = owners.length ? [...owners] : tutors.filter(t => t.is_active !== false);
+      if (selectedId && !list.some(t => t.id === selectedId)) {
+        const extra = tutors.find(t => t.id === selectedId);
+        if (extra) list.push(extra);
+      }
+      sel.innerHTML = `<option value="" ${!selectedId ? 'selected' : ''}>🏦 Ταμείο Φροντιστηρίου (Κανονικά)</option>` +
+        list.map(t => `<option value="${t.id}" ${t.id === selectedId ? 'selected' : ''}>👤 ${t.short_name} (προσωπικά → υπόλοιπο σε εμάς)</option>`).join('');
+    }
+
     function openPaymentModal(type, entityId = '', defaultAmount = '') {
       document.getElementById('pmEditId').value = '';
       document.getElementById('pmExistingReceiptUrl').value = '';
@@ -6892,6 +6933,12 @@ Please consider the environment before printing this email.`;
       const isExpense = type === 'EXPENSE';
       const catSelect = document.getElementById('pmExpCategory');
       document.getElementById('pmExpCatWrap').classList.toggle('hidden', !isExpense);
+      const showPaidBy = (type === 'TUTOR_PAYOUT' || type === 'EXPENSE');
+      const paidByWrap = document.getElementById('pmPaidByWrap');
+      if (paidByWrap) {
+        paidByWrap.classList.toggle('hidden', !showPaidBy);
+        if (showPaidBy) populatePaidByOptions('');
+      }
       if (isExpense && catSelect) {
         const activeCats = expenseCategories.filter(c => c.is_active !== false);
         catSelect.innerHTML = (activeCats.length ? activeCats : expenseCategories).map(c => `<option value="${c.name}">${c.name}</option>`).join('');
@@ -6964,6 +7011,12 @@ Please consider the environment before printing this email.`;
       document.getElementById('pmReceiptWrap').classList.toggle('hidden', !isStudent);
       document.getElementById('pmTutorWrap').classList.toggle('hidden', !isTutor);
       document.getElementById('pmExpCatWrap').classList.toggle('hidden', !isExpense);
+      const showPaidByEdit = (isTutor || isExpense);
+      const paidByWrapEdit = document.getElementById('pmPaidByWrap');
+      if (paidByWrapEdit) {
+        paidByWrapEdit.classList.toggle('hidden', !showPaidByEdit);
+        if (showPaidByEdit) populatePaidByOptions(p.paid_by_tutor_id || '');
+      }
 
       if (isExpense) {
         const catSelect = document.getElementById('pmExpCategory');
@@ -7059,12 +7112,25 @@ Please consider the environment before printing this email.`;
         ? (rawNote ? `${expCat} — ${rawNote}` : expCat)
         : rawNote;
 
+      const targetTutorId = type === 'TUTOR_PAYOUT' ? document.getElementById('pmTutorSelect').value : null;
+      const paidByTutorId = (type === 'TUTOR_PAYOUT' || type === 'EXPENSE')
+        ? (document.getElementById('pmPaidByTutorSelect')?.value || null)
+        : null;
+
+      if (type === 'TUTOR_PAYOUT' && paidByTutorId && paidByTutorId === targetTutorId) {
+        btn.textContent = 'Αποθήκευση';
+        btn.disabled = false;
+        alert('Ο πληρωτής δεν μπορεί να είναι ο ίδιος με τον καθηγητή που πληρώνεται.');
+        return;
+      }
+
       const payload = {
         payment_date: payDate,
         semester_label: semLabel,
         type,
         student_id: studentId,
-        tutor_id: type === 'TUTOR_PAYOUT' ? document.getElementById('pmTutorSelect').value : null,
+        tutor_id: targetTutorId,
+        paid_by_tutor_id: paidByTutorId,
         amount,
         credited_amount: credited,
         receipt_type: type === 'STUDENT_PAYMENT' ? rec : null,
@@ -7080,7 +7146,14 @@ Please consider the environment before printing this email.`;
 
       btn.textContent = 'Αποθήκευση';
       btn.disabled = false;
-      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      if (error) {
+        if (String(error.message || '').includes('paid_by_tutor_id')) {
+          alert('Χρειάζεται να τρέξεις πρώτα το 1-γραμμής SQL στο Supabase για τη στήλη paid_by_tutor_id:\n\nalter table public.payments add column if not exists paid_by_tutor_id uuid;');
+        } else {
+          alert('Σφάλμα: ' + error.message);
+        }
+        return;
+      }
 
       closeModal('paymentModal');
       showToast(editId ? 'Η κίνηση ενημερώθηκε!' : 'Η οικονομική κίνηση καταχωρήθηκε!');
