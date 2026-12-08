@@ -1741,6 +1741,7 @@
     const NTFY_TOPIC = 'proosi-lessons-749281';
 
     async function logNotification(eventType, title, details = '') {
+      // Η αποστολή στο ntfy γίνεται πλέον αυτόματα από τον server του Supabase (trigger στον πίνακα admin_notifications)
       try {
         await db.from('admin_notifications').insert({
           event_type: eventType,
@@ -1748,18 +1749,6 @@
           details
         });
       } catch (e) { /* ignore if table not yet created */ }
-
-      if ((eventType === 'LOG_HOURS' || eventType === 'START_LESSON') && NTFY_TOPIC) {
-        try {
-          const icon = eventType === 'START_LESSON' ? '🚀' : '📚';
-          const cleanDetails = String(details || '').split('\n__EMAIL_JSON__:')[0].trim();
-          const msg = cleanDetails ? `${icon} ${title}\n${cleanDetails}` : `${icon} ${title}`;
-          fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
-            method: 'POST',
-            body: msg
-          }).catch(() => {});
-        } catch (e) { /* ignore push error */ }
-      }
     }
 
     function getMissedScheduledLessons() {
