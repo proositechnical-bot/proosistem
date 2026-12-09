@@ -110,6 +110,9 @@
           <button onclick="setTab('admin_schedule')" id="schedHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             📅 <span class="hidden sm:inline">Πρόγραμμα</span>
           </button>
+          <button onclick="setTab('admin_promo')" id="promoHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
+            📣 <span class="hidden sm:inline">Προώθηση</span>
+          </button>
           <button onclick="openExportModal()" id="exportHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             📥 Excel
           </button>
@@ -1614,12 +1617,14 @@
       const homeBtn = document.getElementById('homeHeaderBtn');
       const notifBtn = document.getElementById('notifHeaderBtn');
       const schedBtn = document.getElementById('schedHeaderBtn');
+      const promoBtn = document.getElementById('promoHeaderBtn');
       if (isAdminUser) {
         modeBtn.classList.remove('hidden');
         expBtn.classList.remove('hidden');
         homeBtn.classList.remove('hidden');
         notifBtn.classList.remove('hidden');
         schedBtn.classList.remove('hidden');
+        if (promoBtn) promoBtn.classList.remove('hidden');
         const activeTutors = tutors.filter(t => t.is_active !== false);
         sel.innerHTML = activeTutors.map(t => `<option value="${t.id}">${t.short_name}</option>`).join('');
         currentTutorId = userProfile.id;
@@ -1641,6 +1646,7 @@
         homeBtn.classList.add('hidden');
         notifBtn.classList.add('hidden');
         schedBtn.classList.add('hidden');
+        if (promoBtn) promoBtn.classList.add('hidden');
         sel.classList.add('hidden');
         badge.textContent = userProfile.short_name;
         badge.classList.remove('hidden');
@@ -1944,6 +1950,7 @@
       const homeBtn = document.getElementById('homeHeaderBtn');
       const notifBtn = document.getElementById('notifHeaderBtn');
       const schedBtn = document.getElementById('schedHeaderBtn');
+      const promoBtn = document.getElementById('promoHeaderBtn');
       if (appMode === 'admin') {
         btn.textContent = 'Καθηγητής';
         sub.textContent = 'Διαχείριση & Ταμείο';
@@ -1952,6 +1959,7 @@
         homeBtn.classList.remove('hidden');
         notifBtn.classList.remove('hidden');
         schedBtn.classList.remove('hidden');
+        if (promoBtn) promoBtn.classList.remove('hidden');
         currentTab = 'admin_cash';
       } else {
         const activeTutors = tutors.filter(t => t.is_active !== false);
@@ -1964,6 +1972,7 @@
         homeBtn.classList.add('hidden');
         notifBtn.classList.add('hidden');
         schedBtn.classList.add('hidden');
+        if (promoBtn) promoBtn.classList.add('hidden');
         currentTab = 'active';
       }
       renderNav();
@@ -4212,6 +4221,10 @@
               ${upcomingHtml}
               ${pastHtml}
             </div>`;
+        }
+
+        else if (currentTab === 'admin_promo') {
+          renderAdminPromoTab(container);
         }
       }
     }
@@ -9534,6 +9547,393 @@ Please consider the environment before printing this email.`;
       })
         .then(() => showToast('✓ Η υπενθύμιση στάλθηκε στο ntfy!'))
         .catch(() => alert('Αποτυχία αποστολής στο ntfy.'));
+    }
+
+
+    // ================= ΚΑΡΤΕΛΑ ΠΡΟΩΘΗΣΗΣ (VIBER & EMAIL BCC) =================
+    let promoHubState = {
+      channel: 'viber', // 'viber' | 'email'
+      viberMessage: `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε από την Πρόωση STEM για τα νέα μας προγράμματα & τμήματα.\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση!\n2104446072 | info@proosistem.gr`,
+      viberManualPhones: '',
+      viberSearch: '',
+      viberSelectedKeys: new Set(),
+      viberSentPhones: new Set(),
+      emailAudience: 'all',
+      emailManualBcc: '',
+      emailTo: 'info@proosistem.gr',
+      emailSubject: 'Ανακοίνωση — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα',
+      emailBody: `Καλησπέρα!\n\n[Γράψε εδώ την ανακοίνωση ή προσφορά σου]\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση.\n\nΜε εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠανεπιστημιακά Μαθήματα\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`,
+      emailIncludeUnsub: true
+    };
+
+    function getPromoPhoneContacts() {
+      const all = getCombinedInterestedList();
+      const out = [];
+      const seen = new Set();
+      all.forEach(item => {
+        const formatted = formatPhoneForViber(item.phone || '');
+        if (!formatted || seen.has(formatted)) return;
+        seen.add(formatted);
+        out.push({
+          key: `${item.source}_${item.id}`,
+          name: item.full_name || 'Επαφή',
+          phoneRaw: item.phone,
+          phoneViber: formatted,
+          source: item.source,
+          subtitle: item.subtitle || ''
+        });
+      });
+      return out;
+    }
+
+    function getPromoViberQueue() {
+      const contacts = getPromoPhoneContacts();
+      const queue = [];
+      const seen = new Set();
+
+      // 1. Επιλεγμένες επαφές από τη βάση
+      contacts.forEach(c => {
+        if (promoHubState.viberSelectedKeys.has(c.key) && !seen.has(c.phoneViber)) {
+          seen.add(c.phoneViber);
+          queue.push({ name: c.name, phoneViber: c.phoneViber, phoneDisplay: c.phoneRaw || c.phoneViber, isManual: false });
+        }
+      });
+
+      // 2. Χειροκίνητα κινητά
+      const rawTokens = String(promoHubState.viberManualPhones || '')
+        .split(/[\n,;]+/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      rawTokens.forEach(tok => {
+        const formatted = formatPhoneForViber(tok);
+        if (formatted && formatted.replace(/\D/g, '').length >= 10 && !seen.has(formatted)) {
+          seen.add(formatted);
+          queue.push({ name: 'Χειροκίνητο κινητό', phoneViber: formatted, phoneDisplay: tok, isManual: true });
+        }
+      });
+
+      return queue;
+    }
+
+    function getPromoHubBccList() {
+      const base = promoHubState.emailAudience === 'custom'
+        ? []
+        : getUniquePromoEmails(promoHubState.emailAudience);
+      const manual = String(promoHubState.emailManualBcc || '')
+        .split(/[\n,;\s]+/)
+        .map(s => s.trim().toLowerCase())
+        .filter(s => s && s.includes('@'));
+      const seen = new Set();
+      const merged = [];
+      [...base, ...manual].forEach(em => {
+        if (!unsubscribedEmails.has(em) && !seen.has(em)) {
+          seen.add(em);
+          merged.push(em);
+        }
+      });
+      return merged;
+    }
+
+    function applyPromoHubTemplate(kind) {
+      if (promoHubState.channel === 'viber') {
+        if (kind === 'promo') {
+          promoHubState.viberMessage = `Καλησπέρα!\n\n🎁 Ειδική προσφορά από την Πρόωση STEM:\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΑπάντησέ μας εδώ ή κάλεσέ μας στο 2104446072 για περισσότερες πληροφορίες!`;
+        } else {
+          promoHubState.viberMessage = `Καλησπέρα!\n\n📢 Ενημέρωση από την Πρόωση STEM:\n[Γράψε εδώ την ανακοίνωσή σου]\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση!\n2104446072 | www.proosistem.gr`;
+        }
+      } else {
+        const sig = `Με εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠανεπιστημιακά Μαθήματα\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
+        if (kind === 'promo') {
+          promoHubState.emailSubject = 'Ειδική Προσφορά — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
+          promoHubState.emailBody = `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε για τη νέα μας προσφορά / πρόγραμμα:\n\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΓια περισσότερες πληροφορίες ή κράτηση θέσης, απάντησε σε αυτό το email ή κάλεσέ μας.\n\n${sig}`;
+        } else {
+          promoHubState.emailSubject = 'Ανακοίνωση — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
+          promoHubState.emailBody = `Καλησπέρα!\n\n[Γράψε εδώ την ανακοίνωσή σου]\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση.\n\n${sig}`;
+        }
+      }
+      render();
+    }
+
+    function openViberPromoForPhone(viberPhone) {
+      const msg = (promoHubState.viberMessage || '').trim();
+      if (!msg) {
+        alert('Γράψε πρώτα το προωθητικό μήνυμα.');
+        return;
+      }
+      promoHubState.viberSentPhones.add(viberPhone);
+      copyTextToClipboard(msg, `✓ Αντιγράφηκε το μήνυμα! Άνοιγμα Viber για ${viberPhone} (Ctrl+V & Enter).`);
+      render();
+      window.location.href = `viber://chat?number=${encodeURIComponent(viberPhone)}`;
+    }
+
+    function openNextViberPromo() {
+      const queue = getPromoViberQueue();
+      const next = queue.find(x => !promoHubState.viberSentPhones.has(x.phoneViber));
+      if (!next) {
+        showToast('✓ Όλα τα κινητά της λίστας έχουν ήδη ανοιχτεί!');
+        return;
+      }
+      openViberPromoForPhone(next.phoneViber);
+    }
+
+    function toggleAllPromoViberContacts(selectAll) {
+      const q = (promoHubState.viberSearch || '').trim().toLowerCase();
+      const contacts = getPromoPhoneContacts().filter(c => {
+        if (!q) return true;
+        return `${c.name} ${c.phoneRaw} ${c.subtitle}`.toLowerCase().includes(q);
+      });
+      contacts.forEach(c => {
+        if (selectAll) promoHubState.viberSelectedKeys.add(c.key);
+        else promoHubState.viberSelectedKeys.delete(c.key);
+      });
+      render();
+    }
+
+    function buildPromoHubEmailRich() {
+      const rawBody = promoHubState.emailBody || '';
+      const includeUnsub = promoHubState.emailIncludeUnsub !== false;
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const bodyHtml = esc(rawBody).replace(/\n/g, '<br>');
+      const unsubHtml = includeUnsub
+        ? `<br><br><hr style="border:none;border-top:1px solid #e2e8f0;margin:14px 0 8px 0;"><p style="font-size:12px;color:#64748b;margin:0;">Αν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε <a href="${UNSUBSCRIBE_LINK}" style="color:#991b1b;font-weight:bold;text-decoration:underline;">εδώ</a>.</p>`
+        : '';
+      const htmlStr = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b;line-height:1.5;">${bodyHtml}${unsubHtml}</div>`;
+      const plainStr = includeUnsub
+        ? `${rawBody}\n\n---\nΑν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε εδώ: ${UNSUBSCRIBE_LINK}`
+        : rawBody;
+      return { htmlStr, plainStr, includeUnsub };
+    }
+
+    async function launchPromoHubEmail(mode) {
+      const bccList = getPromoHubBccList();
+      if (!bccList.length) {
+        alert('Δεν υπάρχουν emails στη λίστα BCC. Επίλεξε κοινό ή πρόσθεσε emails χειροκίνητα.');
+        return;
+      }
+      const to = (promoHubState.emailTo || 'info@proosistem.gr').trim();
+      const bcc = bccList.join(',');
+      const subject = (promoHubState.emailSubject || '').trim();
+      const { htmlStr, plainStr, includeUnsub } = buildPromoHubEmailRich();
+
+      if (mode === 'copy_bcc') {
+        copyTextToClipboard(bccList.join(', '), `Αντιγράφηκαν ${bccList.length} BCC emails!`);
+        return;
+      }
+      if (mode === 'copy_body') {
+        await copyRichHtmlToClipboard(htmlStr, plainStr, '✓ Αντιγράφηκε το κείμενο (με υπερσύνδεσμο Unsubscribe)! Κάνε Ctrl+V.');
+        return;
+      }
+
+      if (includeUnsub) {
+        await copyRichHtmlToClipboard(htmlStr, plainStr, '✓ Το κείμενο αντιγράφηκε με υπερσύνδεσμο Unsubscribe! Πάτα Ctrl+V στο email.');
+        const url = mode === 'gmail'
+          ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&bcc=${encodeURIComponent(bcc)}&su=${encodeURIComponent(subject)}`
+          : `mailto:${encodeURIComponent(to)}?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}`;
+        window.open(url, '_blank');
+      } else {
+        const url = mode === 'gmail'
+          ? `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(to)}&bcc=${encodeURIComponent(bcc)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainStr)}`
+          : `mailto:${encodeURIComponent(to)}?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainStr)}`;
+        window.open(url, '_blank');
+      }
+    }
+
+    function renderAdminPromoTab(container) {
+      const isViber = promoHubState.channel === 'viber';
+
+      const headerHtml = `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">📣 Προώθηση &amp; Μαζική Επικοινωνία</h2>
+              <p class="text-xs text-slate-500">Στείλε προωθητικά μηνύματα σε επιλεγμένα κινητά μέσω <strong>Viber</strong> ή σε λίστα <strong>Email (BCC)</strong>.</p>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
+              <button type="button" onclick="promoHubState.channel='viber'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${isViber ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+                💜 Viber (Κινητά)
+              </button>
+              <button type="button" onclick="promoHubState.channel='email'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${!isViber ? 'bg-red-800 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+                📧 Email (BCC)
+              </button>
+            </div>
+          </div>
+        </div>`;
+
+      if (isViber) {
+        const contacts = getPromoPhoneContacts();
+        const q = (promoHubState.viberSearch || '').trim().toLowerCase();
+        const filteredContacts = contacts.filter(c => {
+          if (!q) return true;
+          return `${c.name} ${c.phoneRaw} ${c.subtitle}`.toLowerCase().includes(q);
+        });
+        const queue = getPromoViberQueue();
+        const sentCount = queue.filter(x => promoHubState.viberSentPhones.has(x.phoneViber)).length;
+
+        container.innerHTML = headerHtml + `
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+            <!-- Αριστερά: Κείμενο + Επιλογή Κινητών -->
+            <div class="space-y-4">
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <label class="text-xs font-extrabold text-slate-800">1. Προωθητικό Μήνυμα (Viber)</label>
+                  <div class="flex gap-1.5 text-[11px]">
+                    <button type="button" onclick="applyPromoHubTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
+                    <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 font-bold text-purple-800">🎁 Προσφορά</button>
+                  </div>
+                </div>
+                <textarea rows="6" oninput="promoHubState.viberMessage = this.value" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs leading-relaxed outline-none focus:border-purple-700">${promoHubState.viberMessage}</textarea>
+                <button type="button" onclick="copyTextToClipboard(promoHubState.viberMessage, 'Το μήνυμα Viber αντιγράφηκε!')" class="w-full py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800">
+                  📋 Αντιγραφή Κειμένου Μηνύματος
+                </button>
+              </div>
+
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <label class="text-xs font-extrabold text-slate-800 block">2. Χειροκίνητα Κινητά (1 ανά γραμμή ή με κόμμα)</label>
+                <textarea rows="3" oninput="promoHubState.viberManualPhones = this.value; render();" placeholder="π.χ. 6971234567, 6987654321&#10;6945556677" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50 outline-none focus:border-purple-700">${promoHubState.viberManualPhones}</textarea>
+                <p class="text-[10px] text-slate-400">Μπαίνει αυτόματα το +30 σε 10ψήφια ελληνικά κινητά.</p>
+              </div>
+
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                  <label class="text-xs font-extrabold text-slate-800">3. Επιλογή από Επαφές (${contacts.length} με κινητό)</label>
+                  <div class="flex gap-1.5 text-[11px]">
+                    <button type="button" onclick="toggleAllPromoViberContacts(true)" class="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 font-bold border border-purple-200">✓ Όλες</button>
+                    <button type="button" onclick="toggleAllPromoViberContacts(false)" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold border border-slate-200">✕ Καμία</button>
+                  </div>
+                </div>
+                <input id="promoViberSearchInput" type="text" value="${promoHubState.viberSearch}" oninput="promoHubState.viberSearch = this.value; render(); const el=document.getElementById('promoViberSearchInput'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση επαφής ή κινητού..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-purple-700" />
+                <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                  ${filteredContacts.length ? filteredContacts.map(c => {
+                    const checked = promoHubState.viberSelectedKeys.has(c.key);
+                    return `
+                      <label class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer">
+                        <div class="flex items-center gap-2 min-w-0">
+                          <input type="checkbox" ${checked ? 'checked' : ''} onchange="if(this.checked) promoHubState.viberSelectedKeys.add('${c.key}'); else promoHubState.viberSelectedKeys.delete('${c.key}'); render();" class="w-4 h-4 accent-purple-700 shrink-0" />
+                          <div class="min-w-0">
+                            <p class="font-bold text-slate-900 truncate">${c.name}</p>
+                            <p class="text-[10px] text-slate-400 truncate">${c.phoneRaw}${c.subtitle ? ' • ' + c.subtitle : ''}</p>
+                          </div>
+                        </div>
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${c.source === 'manual' ? 'Ενδιαφ.' : 'Φοιτ.'}</span>
+                      </label>`;
+                  }).join('') : '<p class="text-center text-xs text-slate-400 py-4">Δεν βρέθηκαν επαφές με κινητό.</p>'}
+                </div>
+              </div>
+            </div>
+
+            <!-- Δεξιά: Λίστα Αποστολής Viber -->
+            <div class="bg-white rounded-2xl p-4 border-2 border-purple-200 shadow-sm space-y-3">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <h3 class="font-extrabold text-sm text-purple-900">💜 Λίστα Αποστολής Viber (${queue.length})</h3>
+                  <p class="text-[11px] text-slate-500">Με κάθε κλικ αντιγράφεται αυτόματα το μήνυμα και ανοίγει η συνομιλία στο Viber — πατάς απλώς <strong>Ctrl+V &amp; Enter</strong>.</p>
+                </div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full ${sentCount === queue.length && queue.length > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-900'}">
+                  ${sentCount} / ${queue.length}
+                </span>
+              </div>
+
+              ${queue.length ? `
+                <div class="flex gap-2">
+                  <button type="button" onclick="openNextViberPromo()" class="flex-1 py-2.5 px-3 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+                    ▶ Άνοιγμα Επόμενου στο Viber (${queue.length - sentCount} απομένουν)
+                  </button>
+                  ${sentCount > 0 ? `<button type="button" onclick="promoHubState.viberSentPhones.clear(); render();" class="px-3 py-2.5 rounded-xl border border-slate-300 bg-slate-50 text-slate-700 font-bold text-xs">↺ Reset</button>` : ''}
+                </div>
+              ` : ''}
+
+              <div class="space-y-1.5 max-h-[460px] overflow-y-auto pr-1">
+                ${queue.length ? queue.map(item => {
+                  const isSent = promoHubState.viberSentPhones.has(item.phoneViber);
+                  return `
+                    <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${isSent ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200'} text-xs">
+                      <div class="min-w-0">
+                        <p class="font-bold text-slate-900 truncate">${item.name}</p>
+                        <p class="text-[11px] font-mono text-slate-600">${item.phoneViber}</p>
+                      </div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        ${isSent ? '<span class="text-[10px] font-extrabold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">✓ Άνοιξε</span>' : ''}
+                        <button type="button" onclick="openViberPromoForPhone('${item.phoneViber}')" class="px-3 py-1.5 rounded-lg ${isSent ? 'bg-white border border-purple-300 text-purple-800' : 'bg-purple-700 text-white'} font-bold text-[11px] active:scale-95 transition">
+                          💜 Viber
+                        </button>
+                      </div>
+                    </div>`;
+                }).join('') : '<p class="text-center text-xs text-slate-400 py-8">Επίλεξε επαφές ή γράψε κινητά αριστερά για να δημιουργηθεί η λίστα αποστολής Viber.</p>'}
+              </div>
+            </div>
+          </div>`;
+      } else {
+        const bccList = getPromoHubBccList();
+        const bccStr = bccList.join(', ');
+
+        container.innerHTML = headerHtml + `
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="text-xs font-bold text-slate-700">Κοινό Παραληπτών (BCC)</label>
+                <select onchange="promoHubState.emailAudience = this.value; render();" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-slate-50">
+                  <option value="all" ${promoHubState.emailAudience === 'all' ? 'selected' : ''}>Όλοι (Εγγεγραμμένοι + Ενδιαφερόμενοι)</option>
+                  <option value="students" ${promoHubState.emailAudience === 'students' ? 'selected' : ''}>Μόνο Εγγεγραμμένοι Φοιτητές</option>
+                  <option value="manual" ${promoHubState.emailAudience === 'manual' ? 'selected' : ''}>Μόνο Χειροκίνητοι Ενδιαφερόμενοι</option>
+                  <option value="custom" ${promoHubState.emailAudience === 'custom' ? 'selected' : ''}>Μόνο τα Χειροκίνητα Emails παρακάτω</option>
+                </select>
+              </div>
+              <div>
+                <label class="text-xs font-bold text-slate-700">Προς (To)</label>
+                <input type="text" value="${promoHubState.emailTo}" oninput="promoHubState.emailTo = this.value" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs bg-slate-50 font-medium" />
+              </div>
+            </div>
+
+            <div>
+              <label class="text-xs font-bold text-slate-700">Πρόσθετα / Χειροκίνητα Emails (BCC — με κόμμα ή ανά γραμμή)</label>
+              <textarea rows="2" oninput="promoHubState.emailManualBcc = this.value; render();" placeholder="π.χ. student1@gmail.com, student2@yahoo.gr" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50">${promoHubState.emailManualBcc}</textarea>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
+              <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-slate-700">Τελική Λίστα BCC: <strong class="text-red-800">${bccList.length} emails</strong></span>
+                <button type="button" onclick="launchPromoHubEmail('copy_bcc')" class="text-xs font-bold text-red-800 underline">📋 Αντιγραφή BCC</button>
+              </div>
+              <textarea readonly rows="2" class="w-full border border-slate-200 rounded-lg p-2 text-[11px] font-mono bg-white text-slate-600">${bccStr}</textarea>
+              ${bccStr.length >= 1500 ? '<p class="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">⚠️ Μεγάλη λίστα BCC — αν δεν χωρέσουν όλα στο link, πάτα «📋 Αντιγραφή BCC» και κάνε επικόλληση στο πεδίο BCC.</p>' : ''}
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 items-center text-xs">
+              <span class="font-semibold text-slate-500">Πρότυπο:</span>
+              <button type="button" onclick="applyPromoHubTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
+              <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 font-bold text-red-800">🎁 Προσφορά / Προϊόν</button>
+            </div>
+
+            <div>
+              <label class="text-xs font-bold text-slate-700">Θέμα (Subject)</label>
+              <input type="text" value="${promoHubState.emailSubject.replace(/"/g, '&quot;')}" oninput="promoHubState.emailSubject = this.value" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold" />
+            </div>
+
+            <div>
+              <label class="text-xs font-bold text-slate-700">Κείμενο Email</label>
+              <textarea rows="9" oninput="promoHubState.emailBody = this.value" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs leading-relaxed">${promoHubState.emailBody}</textarea>
+            </div>
+
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5">
+              <label class="flex items-start gap-2 text-xs text-slate-800 cursor-pointer">
+                <input type="checkbox" ${promoHubState.emailIncludeUnsub ? 'checked' : ''} onchange="promoHubState.emailIncludeUnsub = this.checked" class="w-4 h-4 mt-0.5 rounded accent-red-800 shrink-0" />
+                <span><strong>Υπερσύνδεσμος Unsubscribe στο κάτω μέρος</strong> (αντιγράφεται αυτόματα με ενεργό link — πάτα <strong>Ctrl+V</strong> στο Gmail/Email).</span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+              <button type="button" onclick="launchPromoHubEmail('mailto')" class="py-2.5 px-3 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+                ✉️ Εφαρμογή Email
+              </button>
+              <button type="button" onclick="launchPromoHubEmail('gmail')" class="py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+                📧 Gmail Web
+              </button>
+              <button type="button" onclick="launchPromoHubEmail('copy_body')" class="py-2.5 px-3 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs">
+                📋 Αντιγραφή Κειμένου
+              </button>
+            </div>
+          </div>`;
+      }
     }
 
 checkSession();
