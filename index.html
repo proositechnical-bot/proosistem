@@ -921,6 +921,17 @@
         <input id="leadPhone" type="tel" placeholder="69..." class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
       </div>
 
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs font-semibold text-slate-600">Ίδρυμα</label>
+          <input id="leadInstitution" type="text" placeholder="π.χ. ΟΠΑ, ΕΜΠ, ΑΠΘ..." class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-600">Τμήμα / Σχολή</label>
+          <input id="leadDepartment" type="text" placeholder="π.χ. Πολιτικών Μηχανικών" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+        </div>
+      </div>
+
       <div class="flex gap-2 pt-2">
         <button onclick="closeModal('addLeadModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
         <button onclick="saveInterestedLead()" id="leadSaveBtn" class="flex-1 py-2.5 rounded-xl bg-red-800 text-white font-semibold">Αποθήκευση</button>
@@ -4269,7 +4280,7 @@
         full_name: (l.full_name || '').trim(),
         email: (l.email || '').trim(),
         phone: (l.phone || '').trim(),
-        subtitle: 'Χειροκίνητη καταχώριση ενδιαφερόμενου'
+        subtitle: [l.institution, l.department].filter(Boolean).join(' • ') || 'Χειροκίνητη καταχώριση ενδιαφερόμενου'
       }));
       return [...fromManual, ...fromStudents];
     }
@@ -4465,6 +4476,8 @@
       document.getElementById('leadFullName').value = existing ? (existing.full_name || '') : '';
       document.getElementById('leadEmail').value = existing ? (existing.email || '') : '';
       document.getElementById('leadPhone').value = existing ? (existing.phone || '') : '';
+      if (document.getElementById('leadInstitution')) document.getElementById('leadInstitution').value = existing ? (existing.institution || '') : '';
+      if (document.getElementById('leadDepartment')) document.getElementById('leadDepartment').value = existing ? (existing.department || '') : '';
       document.getElementById('addLeadModal').classList.remove('hidden');
     }
 
@@ -4473,6 +4486,8 @@
       const full_name = document.getElementById('leadFullName').value.trim().toUpperCase();
       const email = document.getElementById('leadEmail').value.trim().toLowerCase();
       const phone = document.getElementById('leadPhone').value.trim() || null;
+      const institution = document.getElementById('leadInstitution')?.value.trim() || null;
+      const department = document.getElementById('leadDepartment')?.value.trim() || null;
 
       if (!full_name || !email || !email.includes('@')) {
         alert('Συμπλήρωσε Ονοματεπώνυμο και έγκυρο Email.');
@@ -4483,9 +4498,10 @@
       btn.textContent = 'Αποθήκευση...';
       btn.disabled = true;
 
+      const payload = { full_name, email, phone, institution, department };
       const { error } = editId
-        ? await db.from('interested_leads').update({ full_name, email, phone }).eq('id', editId)
-        : await db.from('interested_leads').insert({ full_name, email, phone });
+        ? await db.from('interested_leads').update(payload).eq('id', editId)
+        : await db.from('interested_leads').insert(payload);
 
       btn.textContent = 'Αποθήκευση';
       btn.disabled = false;
@@ -9578,10 +9594,10 @@ Please consider the environment before printing this email.`;
     // ================= ΚΑΡΤΕΛΑ ΠΡΟΩΘΗΣΗΣ (VIBER & EMAIL BCC + ΤΜΗΜΑΤΟΠΟΙΗΣΗ) =================
     const PROMO_FIELD_CATEGORIES = [
       { id: 'ALL', label: 'Όλες οι Κατηγορίες Σπουδών' },
-      { id: 'ΠΟΛΙΤΙΚΟΙ', label: '🏗️ Πολιτικοί / Τοπογράφοι / Αρχιτέκτονες' },
+      { id: 'ΠΟΛΙΤΙΚΟΙ', label: '🏗️ Πολιτικοί Μηχανικοί' },
+      { id: 'ΧΗΜΙΚΟΙ', label: '🧪 Χημικοί Μηχανικοί' },
+      { id: 'ΠΛΗΡΟΦΟΡΙΚΗ', label: '💻 Πληροφορικάριοι' },
       { id: 'ΟΙΚΟΝΟΜΙΚΑ', label: '📊 Οικονομικά / Διοίκηση / Λογιστική' },
-      { id: 'ΠΛΗΡΟΦΟΡΙΚΗ', label: '💻 Πληροφορική / ΗΜΜΥ / Πληροφοριακά' },
-      { id: 'ΜΗΧΑΝΟΛΟΓΟΙ', label: '⚙️ Μηχανολόγοι / Ναυπηγοί / Χημικοί' },
       { id: 'ΝΑΥΤΙΛΙΑΚΑ', label: '⚓ Ναυτιλιακά / ΑΕΝ' },
       { id: 'ΘΕΤΙΚΕΣ', label: '📐 Θετικές Επιστήμες (Μαθ/Στατ/Φυσ)' },
       { id: 'ΑΛΛΟ', label: '📁 Άλλο / Χωρίς Σχολή' }
@@ -9606,26 +9622,35 @@ Please consider the environment before printing this email.`;
     };
 
     function classifyPromoFieldCategory(deptRaw, instRaw, coursesText) {
-      const hay = normGreekForAdvisor(`${deptRaw || ''} ${instRaw || ''} ${coursesText || ''}`);
-      if (!hay) return 'ΑΛΛΟ';
-      if (/(πολιτικ|τοπογραφ|αγρονομ|αρχιτεκτον|στατικ|εδαφομηχανικ|υδραυλικ|μεταλλικ|σιδηρ|οδοποι|πεπερασμεν|σκυροδεμ|γεωτεχνικ|δομοστατικ)/.test(hay)) {
-        return 'ΠΟΛΙΤΙΚΟΙ';
+      const primary = normGreekForAdvisor(`${deptRaw || ''} ${coursesText || ''}`);
+      const fullHay = normGreekForAdvisor(`${deptRaw || ''} ${instRaw || ''} ${coursesText || ''}`);
+      if (!fullHay) return 'ΑΛΛΟ';
+
+      // 1. Έλεγχος πρώτα βάσει Τμήματος / Μαθημάτων
+      if (primary) {
+        if (/(πολιτικ|τοπογραφ|αγρονομ|αρχιτεκτον|στατικ|εδαφομηχανικ|υδραυλικ|μεταλλικ|σιδηρ|οδοποι|πεπερασμεν|σκυροδεμ|γεωτεχνικ|δομοστατικ)/.test(primary)) {
+          return 'ΠΟΛΙΤΙΚΟΙ';
+        }
+        if (/(χημικων μηχανικ|χημικος μηχανικ|χημικοι μηχανικ)/.test(primary)) {
+          return 'ΧΗΜΙΚΟΙ';
+        }
+        if (/(πληροφορικ|υπολογιστ|ημμυ|ηλεκτρολογ|τηλεπικοινων|λογισμικ|python|java|αλγοριθμ|βασεις δεδομεν|δικτυα|προγραμματισμ)/.test(primary)) {
+          return 'ΠΛΗΡΟΦΟΡΙΚΗ';
+        }
+        if (/(ναυτιλ|αεν|ναυλο|λιμεν)/.test(primary)) {
+          return 'ΝΑΥΤΙΛΙΑΚΑ';
+        }
+        if (/(μαθηματ|στατιστικ|φυσικ|χημει|βιολογ|γεωλογ)/.test(primary)) {
+          return 'ΘΕΤΙΚΕΣ';
+        }
+        if (/(οικονομ|διοικησ|λογιστικ|χρηματοοικονομ|μαρκετινγκ|επιχειρησ|δετ|οικονομετρ|μικροοικονομ|μακροοικονομ|αγορες χρηματ|επενδυσ|διεθνων|εφοδιαστικ)/.test(primary)) {
+          return 'ΟΙΚΟΝΟΜΙΚΑ';
+        }
       }
-      if (/(ναυτιλ|αεν|ναυλο|λιμεν)/.test(hay)) {
-        return 'ΝΑΥΤΙΛΙΑΚΑ';
-      }
-      if (/(μηχανολογ|ναυπηγ|χημικων μηχανικ|ορυκτων|μεταλλειο|ενεργει|θερμοδυναμ|ρευστων|μεταδοση θερμοτ|στροβιλ|μ εκ|μηχανων)/.test(hay)) {
-        return 'ΜΗΧΑΝΟΛΟΓΟΙ';
-      }
-      if (/(πληροφορικ|υπολογιστ|ημμυ|ηλεκτρολογ|τηλεπικοινων|λογισμικ|python|java|αλγοριθμ|βασεις δεδομεν|δικτυα|προγραμματισμ)/.test(hay)) {
-        return 'ΠΛΗΡΟΦΟΡΙΚΗ';
-      }
-      if (/(οικονομ|διοικησ|λογιστικ|χρηματοοικονομ|μαρκετινγκ|επιχειρησ|δετ|οικονομετρ|μικροοικονομ|μακροοικονομ|αγορες χρηματ|επενδυσ|οπα|παπει|παμακ|παντειο)/.test(hay)) {
-        return 'ΟΙΚΟΝΟΜΙΚΑ';
-      }
-      if (/(μαθηματ|στατιστικ|φυσικ|χημει|βιολογ|γεωλογ)/.test(hay)) {
-        return 'ΘΕΤΙΚΕΣ';
-      }
+
+      // 2. Fallback βάσει Ιδρύματος / Email (όταν δεν υπάρχει τμήμα)
+      if (/(ναυτιλ|αεν)/.test(fullHay)) return 'ΝΑΥΤΙΛΙΑΚΑ';
+      if (/(οικονομ|οπα|παπει|παμακ|παντειο|μακεδονιας|aueb|uom|panteion|unipi)/.test(fullHay)) return 'ΟΙΚΟΝΟΜΙΚΑ';
       return 'ΑΛΛΟ';
     }
 
@@ -9670,20 +9695,26 @@ Please consider the environment before printing this email.`;
         };
       });
 
-      const fromManual = interestedLeads.map(l => ({
-        key: `manual_${l.id}`,
-        id: l.id,
-        source: 'manual',
-        name: (l.full_name || '').trim() || 'Ενδιαφερόμενος',
-        email: (l.email || '').trim().toLowerCase(),
-        phoneRaw: (l.phone || '').trim(),
-        phoneViber: formatPhoneForViber(l.phone || ''),
-        institution: '',
-        department: '',
-        fieldCategory: 'ΑΛΛΟ',
-        hasHadLesson: false,
-        subtitle: 'Χειροκίνητος ενδιαφερόμενος'
-      }));
+      const fromManual = interestedLeads.map(l => {
+        const inst = (l.institution || '').trim();
+        const dept = (l.department || '').trim();
+        const emailLower = (l.email || '').trim().toLowerCase();
+        const fieldCategory = classifyPromoFieldCategory(dept, inst, emailLower);
+        return {
+          key: `manual_${l.id}`,
+          id: l.id,
+          source: 'manual',
+          name: (l.full_name || '').trim() || 'Ενδιαφερόμενος',
+          email: emailLower,
+          phoneRaw: (l.phone || '').trim(),
+          phoneViber: formatPhoneForViber(l.phone || ''),
+          institution: inst,
+          department: dept,
+          fieldCategory,
+          hasHadLesson: false,
+          subtitle: [inst, dept].filter(Boolean).join(' • ') || 'Χειροκίνητος ενδιαφερόμενος'
+        };
+      });
 
       return [...fromStudents, ...fromManual];
     }
