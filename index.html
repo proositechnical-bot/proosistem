@@ -932,6 +932,11 @@
         </div>
       </div>
 
+      <label class="flex items-center gap-2 text-xs font-semibold text-indigo-900 bg-indigo-50/70 border border-indigo-200 rounded-xl p-2.5 cursor-pointer">
+        <input id="leadIsUnistudents" type="checkbox" class="w-4 h-4 rounded accent-indigo-700" />
+        <span>🎓 Ήρθε από Unistudents</span>
+      </label>
+
       <div class="flex gap-2 pt-2">
         <button onclick="closeModal('addLeadModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
         <button onclick="saveInterestedLead()" id="leadSaveBtn" class="flex-1 py-2.5 rounded-xl bg-red-800 text-white font-semibold">Αποθήκευση</button>
@@ -4266,12 +4271,17 @@
     }
 
     function getCombinedInterestedList() {
+      const uniStudentIds = new Set([
+        ...requests.filter(r => r.is_unistudents || r.referral_source === 'UNISTUDENTS').map(r => r.student_id),
+        ...logs.filter(l => l.is_unistudents).map(l => l.student_id)
+      ].filter(Boolean));
       const fromStudents = students.map(s => ({
         id: s.id,
         source: 'student',
         full_name: `${s.last_name || ''} ${s.first_name || ''}`.trim(),
         email: (s.email || '').trim(),
         phone: (s.phone || '').trim(),
+        is_unistudents: uniStudentIds.has(s.id),
         subtitle: [s.institution, s.department].filter(Boolean).join(' • ')
       }));
       const fromManual = interestedLeads.map(l => ({
@@ -4280,6 +4290,7 @@
         full_name: (l.full_name || '').trim(),
         email: (l.email || '').trim(),
         phone: (l.phone || '').trim(),
+        is_unistudents: Boolean(l.is_unistudents),
         subtitle: [l.institution, l.department].filter(Boolean).join(' • ') || 'Χειροκίνητη καταχώριση ενδιαφερόμενου'
       }));
       return [...fromManual, ...fromStudents];
@@ -4381,6 +4392,9 @@
           const unsubBadge = isUnsub
             ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 shrink-0">🔕 Unsubscribed</span>'
             : '';
+          const uniBadge = item.is_unistudents
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 border border-purple-200 shrink-0">🎓 UNI</span>'
+            : '';
 
           return `
             <div class="bg-white rounded-2xl p-4 shadow-sm border ${isUnsub ? 'border-rose-200 opacity-75' : (isManual ? 'border-indigo-200/80' : 'border-slate-200')} space-y-2">
@@ -4390,6 +4404,7 @@
                   <p class="text-[11px] text-slate-500 truncate">${item.subtitle || ''}</p>
                 </div>
                 <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+                  ${uniBadge}
                   ${unsubBadge}
                   ${badge}
                 </div>
@@ -4478,6 +4493,7 @@
       document.getElementById('leadPhone').value = existing ? (existing.phone || '') : '';
       if (document.getElementById('leadInstitution')) document.getElementById('leadInstitution').value = existing ? (existing.institution || '') : '';
       if (document.getElementById('leadDepartment')) document.getElementById('leadDepartment').value = existing ? (existing.department || '') : '';
+      if (document.getElementById('leadIsUnistudents')) document.getElementById('leadIsUnistudents').checked = existing ? Boolean(existing.is_unistudents) : false;
       document.getElementById('addLeadModal').classList.remove('hidden');
     }
 
@@ -4488,6 +4504,7 @@
       const phone = document.getElementById('leadPhone').value.trim() || null;
       const institution = document.getElementById('leadInstitution')?.value.trim() || null;
       const department = document.getElementById('leadDepartment')?.value.trim() || null;
+      const is_unistudents = Boolean(document.getElementById('leadIsUnistudents')?.checked);
 
       if (!full_name || !email || !email.includes('@')) {
         alert('Συμπλήρωσε Ονοματεπώνυμο και έγκυρο Email.');
@@ -4498,7 +4515,7 @@
       btn.textContent = 'Αποθήκευση...';
       btn.disabled = true;
 
-      const payload = { full_name, email, phone, institution, department };
+      const payload = { full_name, email, phone, institution, department, is_unistudents };
       const { error } = editId
         ? await db.from('interested_leads').update(payload).eq('id', editId)
         : await db.from('interested_leads').insert(payload);
@@ -9606,6 +9623,7 @@ Please consider the environment before printing this email.`;
     let promoHubState = {
       channel: 'viber', // 'viber' | 'email'
       lessonHistoryFilter: 'ALL', // 'ALL' | 'HAD_LESSON' | 'NEVER_LESSON'
+      unistudentsFilter: 'ALL', // 'ALL' | 'YES' | 'NO'
       fieldCategoryFilter: 'ALL',
       departmentFilter: 'ALL',
       viberMessage: `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε από την Πρόωση STEM για τα νέα μας προγράμματα & τμήματα.\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση!\n2104446072 | info@proosistem.gr`,
@@ -9656,6 +9674,7 @@ Please consider the environment before printing this email.`;
 
     function getEnrichedPromoContacts() {
       const studentIdsWithLogs = new Set(logs.map(l => l.student_id).filter(Boolean));
+      const studentIdsWithUniLogs = new Set(logs.filter(l => l.is_unistudents).map(l => l.student_id).filter(Boolean));
       const studentIdsWithActiveOrDoneReq = new Set(
         requests
           .filter(r => r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')
@@ -9677,6 +9696,7 @@ Please consider the environment before printing this email.`;
         const dept = (s.department || sReqs.find(r => r.department_snapshot)?.department_snapshot || '').trim();
         const coursesText = sReqs.map(r => r.course_title_snapshot || '').join(' ');
         const hasHadLesson = studentIdsWithLogs.has(s.id) || studentIdsWithActiveOrDoneReq.has(s.id);
+        const isUnistudents = studentIdsWithUniLogs.has(s.id) || sReqs.some(r => r.is_unistudents || r.referral_source === 'UNISTUDENTS');
         const fieldCategory = classifyPromoFieldCategory(dept, inst, coursesText);
 
         return {
@@ -9691,6 +9711,7 @@ Please consider the environment before printing this email.`;
           department: dept,
           fieldCategory,
           hasHadLesson,
+          isUnistudents,
           subtitle: [inst, dept].filter(Boolean).join(' • ')
         };
       });
@@ -9712,6 +9733,7 @@ Please consider the environment before printing this email.`;
           department: dept,
           fieldCategory,
           hasHadLesson: false,
+          isUnistudents: Boolean(l.is_unistudents),
           subtitle: [inst, dept].filter(Boolean).join(' • ') || 'Χειροκίνητος ενδιαφερόμενος'
         };
       });
@@ -9722,6 +9744,8 @@ Please consider the environment before printing this email.`;
     function matchesPromoSegmentFilters(c) {
       if (promoHubState.lessonHistoryFilter === 'HAD_LESSON' && !c.hasHadLesson) return false;
       if (promoHubState.lessonHistoryFilter === 'NEVER_LESSON' && c.hasHadLesson) return false;
+      if (promoHubState.unistudentsFilter === 'YES' && !c.isUnistudents) return false;
+      if (promoHubState.unistudentsFilter === 'NO' && c.isUnistudents) return false;
       if (promoHubState.fieldCategoryFilter !== 'ALL' && c.fieldCategory !== promoHubState.fieldCategoryFilter) return false;
       if (promoHubState.departmentFilter !== 'ALL' && (c.department || '') !== promoHubState.departmentFilter) return false;
       return true;
@@ -9927,10 +9951,19 @@ Please consider the environment before printing this email.`;
       const allEnriched = getEnrichedPromoContacts();
       const hadLessonCount = allEnriched.filter(c => c.hasHadLesson).length;
       const neverLessonCount = allEnriched.length - hadLessonCount;
+      const uniCount = allEnriched.filter(c => c.isUnistudents).length;
+      const nonUniCount = allEnriched.length - uniCount;
 
       const availableDepts = Array.from(new Set(
         allEnriched
-          .filter(c => promoHubState.fieldCategoryFilter === 'ALL' || c.fieldCategory === promoHubState.fieldCategoryFilter)
+          .filter(c => {
+            if (promoHubState.lessonHistoryFilter === 'HAD_LESSON' && !c.hasHadLesson) return false;
+            if (promoHubState.lessonHistoryFilter === 'NEVER_LESSON' && c.hasHadLesson) return false;
+            if (promoHubState.unistudentsFilter === 'YES' && !c.isUnistudents) return false;
+            if (promoHubState.unistudentsFilter === 'NO' && c.isUnistudents) return false;
+            if (promoHubState.fieldCategoryFilter !== 'ALL' && c.fieldCategory !== promoHubState.fieldCategoryFilter) return false;
+            return true;
+          })
           .map(c => c.department)
           .filter(Boolean)
       )).sort((a, b) => a.localeCompare(b, 'el'));
@@ -9939,16 +9972,20 @@ Please consider the environment before printing this email.`;
       allEnriched.forEach(c => {
         if (promoHubState.lessonHistoryFilter === 'HAD_LESSON' && !c.hasHadLesson) return;
         if (promoHubState.lessonHistoryFilter === 'NEVER_LESSON' && c.hasHadLesson) return;
+        if (promoHubState.unistudentsFilter === 'YES' && !c.isUnistudents) return;
+        if (promoHubState.unistudentsFilter === 'NO' && c.isUnistudents) return;
         catCounts[c.fieldCategory] = (catCounts[c.fieldCategory] || 0) + 1;
       });
       const filteredTotalByHistory = Object.values(catCounts).reduce((a, b) => a + b, 0);
+
+      const hasActiveFilters = promoHubState.lessonHistoryFilter !== 'ALL' || promoHubState.unistudentsFilter !== 'ALL' || promoHubState.fieldCategoryFilter !== 'ALL' || promoHubState.departmentFilter !== 'ALL';
 
       const headerHtml = `
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
               <h2 class="text-lg font-extrabold text-slate-900">📣 Προώθηση &amp; Στοχευμένο Marketing</h2>
-              <p class="text-xs text-slate-500">Διαχώρισε φοιτητές (έχουν κάνει μάθημα vs ποτέ) και στόχευσε ανά κατηγορία σπουδών ή τμήμα σε <strong>Viber</strong> &amp; <strong>Email (BCC)</strong>.</p>
+              <p class="text-xs text-slate-500">Διαχώρισε φοιτητές (έχουν κάνει μάθημα vs ποτέ, Unistudents vs λοιποί) και στόχευσε ανά κατηγορία σπουδών ή τμήμα σε <strong>Viber</strong> &amp; <strong>Email (BCC)</strong>.</p>
             </div>
             <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
               <button type="button" onclick="promoHubState.channel='viber'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${isViber ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
@@ -9964,11 +10001,11 @@ Please consider the environment before printing this email.`;
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">🎯 Στόχευση Κοινού (Segmentation)</span>
-              ${(promoHubState.lessonHistoryFilter !== 'ALL' || promoHubState.fieldCategoryFilter !== 'ALL' || promoHubState.departmentFilter !== 'ALL')
-                ? `<button type="button" onclick="promoHubState.lessonHistoryFilter='ALL'; promoHubState.fieldCategoryFilter='ALL'; promoHubState.departmentFilter='ALL'; render();" class="text-[11px] font-bold text-red-800 underline">↺ Καθαρισμός Φίλτρων</button>`
+              ${hasActiveFilters
+                ? `<button type="button" onclick="promoHubState.lessonHistoryFilter='ALL'; promoHubState.unistudentsFilter='ALL'; promoHubState.fieldCategoryFilter='ALL'; promoHubState.departmentFilter='ALL'; render();" class="text-[11px] font-bold text-red-800 underline">↺ Καθαρισμός Φίλτρων</button>`
                 : ''}
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2">
               <div>
                 <label class="text-[10px] font-bold text-slate-500 block mb-1">1. Ιστορικό Μαθημάτων</label>
                 <div class="grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-slate-200 text-[10px]">
@@ -9984,7 +10021,21 @@ Please consider the environment before printing this email.`;
                 </div>
               </div>
               <div>
-                <label class="text-[10px] font-bold text-slate-500 block mb-1">2. Κατηγορία Σπουδών (Αυτόματη)</label>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">2. Προέλευση (Unistudents)</label>
+                <div class="grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-slate-200 text-[10px]">
+                  <button type="button" onclick="promoHubState.unistudentsFilter='ALL'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.unistudentsFilter === 'ALL' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}">
+                    Όλοι (${allEnriched.length})
+                  </button>
+                  <button type="button" onclick="promoHubState.unistudentsFilter='YES'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.unistudentsFilter === 'YES' ? 'bg-indigo-700 text-white' : 'text-indigo-800 hover:bg-indigo-50'}">
+                    🎓 UNI (${uniCount})
+                  </button>
+                  <button type="button" onclick="promoHubState.unistudentsFilter='NO'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.unistudentsFilter === 'NO' ? 'bg-slate-700 text-white' : 'text-slate-600 hover:bg-slate-100'}">
+                    Λοιποί (${nonUniCount})
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">3. Κατηγορία Σπουδών (Αυτόματη)</label>
                 <select onchange="promoHubState.fieldCategoryFilter = this.value; promoHubState.departmentFilter = 'ALL'; render();" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-white text-slate-800 outline-none">
                   ${PROMO_FIELD_CATEGORIES.map(cat => {
                     const cnt = cat.id === 'ALL' ? filteredTotalByHistory : (catCounts[cat.id] || 0);
@@ -9993,7 +10044,7 @@ Please consider the environment before printing this email.`;
                 </select>
               </div>
               <div>
-                <label class="text-[10px] font-bold text-slate-500 block mb-1">3. Συγκεκριμένο Τμήμα / Σχολή</label>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">4. Συγκεκριμένο Τμήμα / Σχολή</label>
                 <select onchange="promoHubState.departmentFilter = this.value; render();" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-white text-slate-800 outline-none">
                   <option value="ALL" ${promoHubState.departmentFilter === 'ALL' ? 'selected' : ''}>Όλα τα Τμήματα (${availableDepts.length})</option>
                   ${availableDepts.map(d => `<option value="${d}" ${promoHubState.departmentFilter === d ? 'selected' : ''}>${d}</option>`).join('')}
@@ -10057,6 +10108,9 @@ Please consider the environment before printing this email.`;
                     const catBadge = c.fieldCategory !== 'ΑΛΛΟ'
                       ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">${c.fieldCategory}</span>`
                       : '';
+                    const uniBadge = c.isUnistudents
+                      ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 shrink-0">🎓 UNI</span>'
+                      : '';
                     return `
                       <label class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer">
                         <div class="flex items-center gap-2 min-w-0">
@@ -10066,7 +10120,7 @@ Please consider the environment before printing this email.`;
                             <p class="text-[10px] text-slate-400 truncate">${c.phoneRaw}${c.subtitle ? ' • ' + c.subtitle : ''}</p>
                           </div>
                         </div>
-                        <div class="flex items-center gap-1 shrink-0">${catBadge}${lessonBadge}</div>
+                        <div class="flex items-center gap-1 shrink-0">${uniBadge}${catBadge}${lessonBadge}</div>
                       </label>`;
                   }).join('') : '<p class="text-center text-xs text-slate-400 py-4">Δεν βρέθηκαν επαφές με κινητό για αυτά τα φίλτρα.</p>'}
                 </div>
