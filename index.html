@@ -1387,6 +1387,31 @@
       return inferSemesterFromDate(dt);
     }
 
+    function getSemesterBadgeStyle(sem) {
+      const s = String(sem || '').toUpperCase();
+      if (s.startsWith('ΧΕΙΜ')) {
+        return { icon: '❄️', cls: 'bg-sky-100 text-sky-900 border-sky-300' };
+      }
+      if (s.startsWith('ΕΑΡ')) {
+        return { icon: '🌸', cls: 'bg-emerald-100 text-emerald-900 border-emerald-300' };
+      }
+      if (s.startsWith('ΕΠΑΝ')) {
+        return { icon: '☀️', cls: 'bg-orange-100 text-orange-900 border-orange-300' };
+      }
+      if (s.startsWith('ΚΑΤΑΤΑΚΤ')) {
+        return { icon: '🎯', cls: 'bg-purple-100 text-purple-900 border-purple-300' };
+      }
+      return { icon: '📅', cls: 'bg-slate-100 text-slate-800 border-slate-300' };
+    }
+
+    function renderSemesterBadge(sem, size = 'sm') {
+      const st = getSemesterBadgeStyle(sem);
+      const sizeCls = size === 'xs'
+        ? 'text-[10px] px-1.5 py-0.5'
+        : (size === 'md' ? 'text-xs px-2.5 py-0.5' : 'text-[11px] px-2 py-0.5');
+      return `<span class="inline-flex items-center gap-1 font-extrabold rounded-full border shadow-2xs whitespace-nowrap ${sizeCls} ${st.cls}">${st.icon} ${sem}</span>`;
+    }
+
     // Δημιουργεί λίστα εξαμήνων (έως +1 έτος) + Κατατακτήριες ('27, '28 και επόμενα έτη δυναμικά)
     function getAvailableSemesters() {
       const now = new Date();
@@ -2409,7 +2434,7 @@
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-800 text-white">👥 ΤΜΗΜΑ (${members.length} άτ.)</span>
                       <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${first.lesson_type || 'ΤΜΗΜΑ'}</span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">${getRecordSemester(first)}</span>
+                      ${renderSemesterBadge(getRecordSemester(first), 'sm')}
                     </div>
                     <h3 class="font-bold text-base mt-1 text-slate-900">${gName}</h3>
                     <p class="text-xs text-slate-600">${first.course_title_snapshot || ''}</p>
@@ -2507,7 +2532,7 @@
                   <div>
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-800">${r.lesson_type || 'ΙΔΙΑΙΤΕΡΟ ΜΑΘΗΜΑ'}</span>
-                      <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${getRecordSemester(r)}</span>
+                      ${renderSemesterBadge(getRecordSemester(r), 'sm')}
                       ${r.is_unistudents ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">UNISTUDENTS</span>` : ''}
                     </div>
                     <h3 class="font-bold text-base mt-1">${s.last_name || ''} ${s.first_name || ''}</h3>
@@ -2649,7 +2674,7 @@
                   <div class="flex justify-between items-center gap-2 flex-wrap">
                     <div class="flex items-center gap-1.5 flex-wrap">
                       <span class="text-xs font-extrabold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">#${r.request_number || '—'}</span>
-                      <span class="text-xs font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full">${sem}</span>
+                      ${renderSemesterBadge(sem, 'md')}
                       <span class="text-[11px] text-slate-500 font-medium">📅 ${r.request_date || '-'}</span>
                       ${alarm ? `<span class="text-[10px] font-extrabold text-red-700 bg-red-100 px-2 py-0.5 rounded-full">🔴 ALARM (${days} ημ.)</span>` : (!future ? `<span class="text-[10px] text-slate-400">⏳ ${days} ημ.</span>` : `<span class="text-[10px] text-blue-600 font-semibold">Επόμενο εξάμηνο</span>`)}
                     </div>
@@ -2752,7 +2777,7 @@
           const list = periodLogs.length ? periodLogs.map(l => `
             <div class="bg-white rounded-xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-center">
               <div>
-                <p class="text-xs text-slate-400">${l.lesson_date} • ${getRecordSemester(l)} • ${l.num_students || 1} άτ.</p>
+                <p class="text-xs text-slate-400 flex items-center gap-1.5 flex-wrap"><span>${l.lesson_date}</span> ${renderSemesterBadge(getRecordSemester(l), 'xs')} <span>• ${l.num_students || 1} άτ.</span></p>
                 <p class="font-bold text-sm">${l.students?.last_name || ''} ${l.students?.first_name || ''}</p>
                 <p class="text-xs text-slate-600">${l.course_title} ${l.content ? '• ' + l.content : ''}</p>
               </div>
@@ -2775,7 +2800,7 @@
                 <div class="flex justify-between items-center text-xs bg-emerald-50/50 border border-emerald-100 rounded-xl px-3 py-2">
                   <div>
                     <span class="font-bold text-slate-900">📅 ${p.payment_date || '-'}</span>
-                    <span class="ml-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-slate-600 border border-slate-200">${getRecordSemester(p)}</span>
+                    <span class="ml-1.5">${renderSemesterBadge(getRecordSemester(p), 'xs')}</span>
                     ${p.notes ? `<span class="ml-1.5 text-slate-500">• ${p.notes}</span>` : ''}
                   </div>
                   <span class="font-extrabold text-emerald-700 shrink-0">${p.amount} €</span>
@@ -3089,7 +3114,7 @@
                 </td>
                 <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   <div class="font-semibold text-slate-800 text-[10px]">${r.request_date || '-'}</div>
-                  <span class="text-[9px] font-bold px-1 py-0.5 rounded bg-slate-100 text-slate-600 inline-block mt-0.5">${getRecordSemester(r)}</span>
+                  <div class="mt-1">${renderSemesterBadge(getRecordSemester(r), 'xs')}</div>
                 </td>
                 <td class="border border-slate-200 px-2 py-2 leading-snug">
                   <div class="font-bold text-slate-900">${s.last_name || ''} ${s.first_name || ''}</div>
@@ -3438,7 +3463,7 @@
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-[11px] text-slate-400">${p.payment_date}</span>
-                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${semTag}</span>
+                    ${renderSemesterBadge(semTag, 'xs')}
                     ${invoiceToggle}
                     ${paidByBadge}
                   </div>
@@ -4709,14 +4734,14 @@ ${sig}`;
         <div class="bg-red-50/60 border border-red-100 rounded-xl p-3 space-y-1">
           <p class="text-[11px] font-bold text-red-800">Ενεργά / Εκκρεμή Μαθήματα (${periodVal === 'ALL' ? 'Όλα' : periodVal.replace(/^(SEM:|YEAR:)/, '')})</p>
           ${stReqs.map(r => `
-            <p class="text-xs text-slate-700">• <strong>${r.course_title_snapshot}</strong> (${r.tutors?.short_name || '-'} • ${r.status} • ${getRecordSemester(r)})</p>
+            <p class="text-xs text-slate-700 flex items-center gap-1.5 flex-wrap"><span>• <strong>${r.course_title_snapshot}</strong> (${r.tutors?.short_name || '-'} • ${r.status})</span> ${renderSemesterBadge(getRecordSemester(r), 'xs')}</p>
           `).join('')}
         </div>` : '';
 
       const logsSection = stLogs.length ? stLogs.map(l => `
         <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
           <div class="flex justify-between items-center text-xs">
-            <span class="font-bold text-red-800">${l.lesson_date} <span class="text-[10px] text-slate-400 font-normal">(${getRecordSemester(l)})</span></span>
+            <span class="font-bold text-red-800 flex items-center gap-1.5 flex-wrap"><span>${l.lesson_date}</span> ${renderSemesterBadge(getRecordSemester(l), 'xs')}</span>
             <span class="font-semibold text-slate-600">${l.tutors?.short_name || ''} • ${l.hours} ώρ. (${l.num_students || 1} άτ.)</span>
           </div>
           <p class="font-bold text-xs text-slate-900">${l.course_title || ''}</p>
@@ -9550,15 +9575,29 @@ Please consider the environment before printing this email.`;
     }
 
 
-    // ================= ΚΑΡΤΕΛΑ ΠΡΟΩΘΗΣΗΣ (VIBER & EMAIL BCC) =================
+    // ================= ΚΑΡΤΕΛΑ ΠΡΟΩΘΗΣΗΣ (VIBER & EMAIL BCC + ΤΜΗΜΑΤΟΠΟΙΗΣΗ) =================
+    const PROMO_FIELD_CATEGORIES = [
+      { id: 'ALL', label: 'Όλες οι Κατηγορίες Σπουδών' },
+      { id: 'ΠΟΛΙΤΙΚΟΙ', label: '🏗️ Πολιτικοί / Τοπογράφοι / Αρχιτέκτονες' },
+      { id: 'ΟΙΚΟΝΟΜΙΚΑ', label: '📊 Οικονομικά / Διοίκηση / Λογιστική' },
+      { id: 'ΠΛΗΡΟΦΟΡΙΚΗ', label: '💻 Πληροφορική / ΗΜΜΥ / Πληροφοριακά' },
+      { id: 'ΜΗΧΑΝΟΛΟΓΟΙ', label: '⚙️ Μηχανολόγοι / Ναυπηγοί / Χημικοί' },
+      { id: 'ΝΑΥΤΙΛΙΑΚΑ', label: '⚓ Ναυτιλιακά / ΑΕΝ' },
+      { id: 'ΘΕΤΙΚΕΣ', label: '📐 Θετικές Επιστήμες (Μαθ/Στατ/Φυσ)' },
+      { id: 'ΑΛΛΟ', label: '📁 Άλλο / Χωρίς Σχολή' }
+    ];
+
     let promoHubState = {
       channel: 'viber', // 'viber' | 'email'
+      lessonHistoryFilter: 'ALL', // 'ALL' | 'HAD_LESSON' | 'NEVER_LESSON'
+      fieldCategoryFilter: 'ALL',
+      departmentFilter: 'ALL',
       viberMessage: `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε από την Πρόωση STEM για τα νέα μας προγράμματα & τμήματα.\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση!\n2104446072 | info@proosistem.gr`,
       viberManualPhones: '',
       viberSearch: '',
       viberSelectedKeys: new Set(),
       viberSentPhones: new Set(),
-      emailAudience: 'all',
+      emailAudience: 'all', // 'all' | 'students' | 'manual' | 'custom'
       emailManualBcc: '',
       emailTo: 'info@proosistem.gr',
       emailSubject: 'Ανακοίνωση — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα',
@@ -9566,28 +9605,112 @@ Please consider the environment before printing this email.`;
       emailIncludeUnsub: true
     };
 
-    function getPromoPhoneContacts() {
-      const all = getCombinedInterestedList();
+    function classifyPromoFieldCategory(deptRaw, instRaw, coursesText) {
+      const hay = normGreekForAdvisor(`${deptRaw || ''} ${instRaw || ''} ${coursesText || ''}`);
+      if (!hay) return 'ΑΛΛΟ';
+      if (/(πολιτικ|τοπογραφ|αγρονομ|αρχιτεκτον|στατικ|εδαφομηχανικ|υδραυλικ|μεταλλικ|σιδηρ|οδοποι|πεπερασμεν|σκυροδεμ|γεωτεχνικ|δομοστατικ)/.test(hay)) {
+        return 'ΠΟΛΙΤΙΚΟΙ';
+      }
+      if (/(ναυτιλ|αεν|ναυλο|λιμεν)/.test(hay)) {
+        return 'ΝΑΥΤΙΛΙΑΚΑ';
+      }
+      if (/(μηχανολογ|ναυπηγ|χημικων μηχανικ|ορυκτων|μεταλλειο|ενεργει|θερμοδυναμ|ρευστων|μεταδοση θερμοτ|στροβιλ|μ εκ|μηχανων)/.test(hay)) {
+        return 'ΜΗΧΑΝΟΛΟΓΟΙ';
+      }
+      if (/(πληροφορικ|υπολογιστ|ημμυ|ηλεκτρολογ|τηλεπικοινων|λογισμικ|python|java|αλγοριθμ|βασεις δεδομεν|δικτυα|προγραμματισμ)/.test(hay)) {
+        return 'ΠΛΗΡΟΦΟΡΙΚΗ';
+      }
+      if (/(οικονομ|διοικησ|λογιστικ|χρηματοοικονομ|μαρκετινγκ|επιχειρησ|δετ|οικονομετρ|μικροοικονομ|μακροοικονομ|αγορες χρηματ|επενδυσ|οπα|παπει|παμακ|παντειο)/.test(hay)) {
+        return 'ΟΙΚΟΝΟΜΙΚΑ';
+      }
+      if (/(μαθηματ|στατιστικ|φυσικ|χημει|βιολογ|γεωλογ)/.test(hay)) {
+        return 'ΘΕΤΙΚΕΣ';
+      }
+      return 'ΑΛΛΟ';
+    }
+
+    function getEnrichedPromoContacts() {
+      const studentIdsWithLogs = new Set(logs.map(l => l.student_id).filter(Boolean));
+      const studentIdsWithActiveOrDoneReq = new Set(
+        requests
+          .filter(r => r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')
+          .map(r => r.student_id)
+          .filter(Boolean)
+      );
+
+      // Χαρτογράφηση αιτημάτων ανά student_id για fallback τμήματος/ιδρύματος και κατηγοριοποίηση
+      const reqsByStudent = {};
+      requests.forEach(r => {
+        if (!r.student_id) return;
+        if (!reqsByStudent[r.student_id]) reqsByStudent[r.student_id] = [];
+        reqsByStudent[r.student_id].push(r);
+      });
+
+      const fromStudents = students.map(s => {
+        const sReqs = reqsByStudent[s.id] || [];
+        const inst = (s.institution || sReqs.find(r => r.institution_snapshot)?.institution_snapshot || '').trim();
+        const dept = (s.department || sReqs.find(r => r.department_snapshot)?.department_snapshot || '').trim();
+        const coursesText = sReqs.map(r => r.course_title_snapshot || '').join(' ');
+        const hasHadLesson = studentIdsWithLogs.has(s.id) || studentIdsWithActiveOrDoneReq.has(s.id);
+        const fieldCategory = classifyPromoFieldCategory(dept, inst, coursesText);
+
+        return {
+          key: `student_${s.id}`,
+          id: s.id,
+          source: 'student',
+          name: `${s.last_name || ''} ${s.first_name || ''}`.trim() || 'Φοιτητής',
+          email: (s.email || '').trim().toLowerCase(),
+          phoneRaw: (s.phone || '').trim(),
+          phoneViber: formatPhoneForViber(s.phone || ''),
+          institution: inst,
+          department: dept,
+          fieldCategory,
+          hasHadLesson,
+          subtitle: [inst, dept].filter(Boolean).join(' • ')
+        };
+      });
+
+      const fromManual = interestedLeads.map(l => ({
+        key: `manual_${l.id}`,
+        id: l.id,
+        source: 'manual',
+        name: (l.full_name || '').trim() || 'Ενδιαφερόμενος',
+        email: (l.email || '').trim().toLowerCase(),
+        phoneRaw: (l.phone || '').trim(),
+        phoneViber: formatPhoneForViber(l.phone || ''),
+        institution: '',
+        department: '',
+        fieldCategory: 'ΑΛΛΟ',
+        hasHadLesson: false,
+        subtitle: 'Χειροκίνητος ενδιαφερόμενος'
+      }));
+
+      return [...fromStudents, ...fromManual];
+    }
+
+    function matchesPromoSegmentFilters(c) {
+      if (promoHubState.lessonHistoryFilter === 'HAD_LESSON' && !c.hasHadLesson) return false;
+      if (promoHubState.lessonHistoryFilter === 'NEVER_LESSON' && c.hasHadLesson) return false;
+      if (promoHubState.fieldCategoryFilter !== 'ALL' && c.fieldCategory !== promoHubState.fieldCategoryFilter) return false;
+      if (promoHubState.departmentFilter !== 'ALL' && (c.department || '') !== promoHubState.departmentFilter) return false;
+      return true;
+    }
+
+    function getPromoPhoneContacts(applySegment = true) {
+      const all = getEnrichedPromoContacts();
       const out = [];
       const seen = new Set();
-      all.forEach(item => {
-        const formatted = formatPhoneForViber(item.phone || '');
-        if (!formatted || seen.has(formatted)) return;
-        seen.add(formatted);
-        out.push({
-          key: `${item.source}_${item.id}`,
-          name: item.full_name || 'Επαφή',
-          phoneRaw: item.phone,
-          phoneViber: formatted,
-          source: item.source,
-          subtitle: item.subtitle || ''
-        });
+      all.forEach(c => {
+        if (!c.phoneViber || seen.has(c.phoneViber)) return;
+        if (applySegment && !matchesPromoSegmentFilters(c)) return;
+        seen.add(c.phoneViber);
+        out.push(c);
       });
       return out;
     }
 
     function getPromoViberQueue() {
-      const contacts = getPromoPhoneContacts();
+      const contacts = getPromoPhoneContacts(false);
       const queue = [];
       const seen = new Set();
 
@@ -9595,7 +9718,14 @@ Please consider the environment before printing this email.`;
       contacts.forEach(c => {
         if (promoHubState.viberSelectedKeys.has(c.key) && !seen.has(c.phoneViber)) {
           seen.add(c.phoneViber);
-          queue.push({ name: c.name, phoneViber: c.phoneViber, phoneDisplay: c.phoneRaw || c.phoneViber, isManual: false });
+          queue.push({
+            name: c.name,
+            phoneViber: c.phoneViber,
+            phoneDisplay: c.phoneRaw || c.phoneViber,
+            hasHadLesson: c.hasHadLesson,
+            fieldCategory: c.fieldCategory,
+            isManual: false
+          });
         }
       });
 
@@ -9608,7 +9738,7 @@ Please consider the environment before printing this email.`;
         const formatted = formatPhoneForViber(tok);
         if (formatted && formatted.replace(/\D/g, '').length >= 10 && !seen.has(formatted)) {
           seen.add(formatted);
-          queue.push({ name: 'Χειροκίνητο κινητό', phoneViber: formatted, phoneDisplay: tok, isManual: true });
+          queue.push({ name: 'Χειροκίνητο κινητό', phoneViber: formatted, phoneDisplay: tok, hasHadLesson: false, fieldCategory: '', isManual: true });
         }
       });
 
@@ -9616,13 +9746,23 @@ Please consider the environment before printing this email.`;
     }
 
     function getPromoHubBccList() {
+      const all = getEnrichedPromoContacts();
       const base = promoHubState.emailAudience === 'custom'
         ? []
-        : getUniquePromoEmails(promoHubState.emailAudience);
+        : all
+            .filter(c => {
+              if (promoHubState.emailAudience === 'students' && c.source !== 'student') return false;
+              if (promoHubState.emailAudience === 'manual' && c.source !== 'manual') return false;
+              return matchesPromoSegmentFilters(c);
+            })
+            .map(c => c.email)
+            .filter(em => em && em.includes('@'));
+
       const manual = String(promoHubState.emailManualBcc || '')
         .split(/[\n,;\s]+/)
         .map(s => s.trim().toLowerCase())
         .filter(s => s && s.includes('@'));
+
       const seen = new Set();
       const merged = [];
       [...base, ...manual].forEach(em => {
@@ -9635,17 +9775,30 @@ Please consider the environment before printing this email.`;
     }
 
     function applyPromoHubTemplate(kind) {
+      const catLabel = PROMO_FIELD_CATEGORIES.find(x => x.id === promoHubState.fieldCategoryFilter)?.label?.replace(/^[^\s]+\s*/, '') || 'τη σχολή σου';
+      const fieldHint = promoHubState.fieldCategoryFilter !== 'ALL' ? catLabel : 'τη σχολή σου';
+
       if (promoHubState.channel === 'viber') {
-        if (kind === 'promo') {
-          promoHubState.viberMessage = `Καλησπέρα!\n\n🎁 Ειδική προσφορά από την Πρόωση STEM:\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΑπάντησέ μας εδώ ή κάλεσέ μας στο 2104446072 για περισσότερες πληροφορίες!`;
+        if (kind === 'notes') {
+          promoHubState.viberMessage = `Καλησπέρα!\n\n📚 Ετοιμάσαμε δωρεάν επιλεγμένες σημειώσεις / τυπολόγιο από τους καθηγητές μας για ${fieldHint}, για να σε βοηθήσουν στην εξεταστική!\n\n[Πρόσθεσε link ή στείλε τη σελίδα σημειώσεων ως εικόνα/PDF]\n\nΑν χρειαστείς βοήθεια σε κάποιο μάθημα, είμαστε εδώ!\nΠρόωση STEM • 2104446072`;
+        } else if (kind === 'promo') {
+          promoHubState.viberMessage = `Καλησπέρα!\n\n🎁 Ειδική προσφορά γνωριμίας από την Πρόωση STEM για ${fieldHint}:\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΑπάντησέ μας εδώ ή κάλεσέ μας στο 2104446072 για περισσότερες πληροφορίες!`;
+        } else if (kind === 'returning') {
+          promoHubState.viberMessage = `Καλησπέρα! Ελπίζουμε να είσαι καλά και να πάνε όλα τέλεια με τη σχολή!\n\n⭐ Ενόψει του νέου εξαμήνου/εξεταστικής, αν θέλεις να κανονίσουμε έγκαιρα πρόγραμμα για τα επόμενα μαθήματά σου (ιδιαίτερο ή τμήμα), στείλε μας μήνυμα εδώ!\n\nΗ Ομάδα της Πρόωσης STEM`;
         } else {
           promoHubState.viberMessage = `Καλησπέρα!\n\n📢 Ενημέρωση από την Πρόωση STEM:\n[Γράψε εδώ την ανακοίνωσή σου]\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση!\n2104446072 | www.proosistem.gr`;
         }
       } else {
         const sig = `Με εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠανεπιστημιακά Μαθήματα\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
-        if (kind === 'promo') {
-          promoHubState.emailSubject = 'Ειδική Προσφορά — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
-          promoHubState.emailBody = `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε για τη νέα μας προσφορά / πρόγραμμα:\n\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΓια περισσότερες πληροφορίες ή κράτηση θέσης, απάντησε σε αυτό το email ή κάλεσέ μας.\n\n${sig}`;
+        if (kind === 'notes') {
+          promoHubState.emailSubject = `Δωρεάν Σημειώσεις για ${fieldHint} — ΠΡΟΩΣΗ STEM`;
+          promoHubState.emailBody = `Καλησπέρα!\n\nΕτοιμάσαμε για εσένα δωρεάν δείγμα σημειώσεων / ασκήσεων από την ομάδα καθηγητών μας για ${fieldHint} (θα το βρεις συνημμένο στο email).\n\nΕλπίζουμε να σε βοηθήσει στο διάβασμά σου! Αν θέλεις υποστήριξη σε κάποιο μάθημα (ιδιαίτερο ή ολιγομελές τμήμα), απάντησε σε αυτό το email ή κάλεσέ μας.\n\nΚαλή επιτυχία!\n\n${sig}`;
+        } else if (kind === 'promo') {
+          promoHubState.emailSubject = `Ειδική Προσφορά για ${fieldHint} — ΠΡΟΩΣΗ STEM`;
+          promoHubState.emailBody = `Καλησπέρα!\n\nΘα θέλαμε να σε ενημερώσουμε για τη νέα μας προσφορά / πρόγραμμα για ${fieldHint}:\n\n[Γράψε εδώ τις λεπτομέρειες της προσφοράς]\n\nΓια περισσότερες πληροφορίες ή κράτηση θέσης, απάντησε σε αυτό το email ή κάλεσέ μας.\n\n${sig}`;
+        } else if (kind === 'returning') {
+          promoHubState.emailSubject = 'Νέο Εξάμηνο & Οργάνωση Μαθημάτων — ΠΡΟΩΣΗ STEM';
+          promoHubState.emailBody = `Καλησπέρα!\n\nΕλπίζουμε να είσαι καλά και να προχωράς δυναμικά με τις σπουδές σου!\n\nΘα θέλαμε να σε ενημερώσουμε ότι ξεκίνησαν οι δηλώσεις για τα νέα μας τμήματα και ιδιαίτερα. Ως φοιτητής που έχεις ήδη συνεργαστεί μαζί μας, είμαστε στη διάθεσή σου για να οργανώσουμε έγκαιρα το πρόγραμμά σου.\n\n${sig}`;
         } else {
           promoHubState.emailSubject = 'Ανακοίνωση — ΠΡΟΩΣΗ STEM Πανεπιστημιακά Μαθήματα';
           promoHubState.emailBody = `Καλησπέρα!\n\n[Γράψε εδώ την ανακοίνωσή σου]\n\nΣτη διάθεσή σου για οποιαδήποτε διευκρίνιση.\n\n${sig}`;
@@ -9678,9 +9831,9 @@ Please consider the environment before printing this email.`;
 
     function toggleAllPromoViberContacts(selectAll) {
       const q = (promoHubState.viberSearch || '').trim().toLowerCase();
-      const contacts = getPromoPhoneContacts().filter(c => {
+      const contacts = getPromoPhoneContacts(true).filter(c => {
         if (!q) return true;
-        return `${c.name} ${c.phoneRaw} ${c.subtitle}`.toLowerCase().includes(q);
+        return `${c.name} ${c.phoneRaw} ${c.subtitle} ${c.fieldCategory}`.toLowerCase().includes(q);
       });
       contacts.forEach(c => {
         if (selectAll) promoHubState.viberSelectedKeys.add(c.key);
@@ -9707,7 +9860,7 @@ Please consider the environment before printing this email.`;
     async function launchPromoHubEmail(mode) {
       const bccList = getPromoHubBccList();
       if (!bccList.length) {
-        alert('Δεν υπάρχουν emails στη λίστα BCC. Επίλεξε κοινό ή πρόσθεσε emails χειροκίνητα.');
+        alert('Δεν υπάρχουν emails στη λίστα BCC. Επίλεξε κοινό/φίλτρα ή πρόσθεσε emails χειροκίνητα.');
         return;
       }
       const to = (promoHubState.emailTo || 'info@proosistem.gr').trim();
@@ -9740,13 +9893,31 @@ Please consider the environment before printing this email.`;
 
     function renderAdminPromoTab(container) {
       const isViber = promoHubState.channel === 'viber';
+      const allEnriched = getEnrichedPromoContacts();
+      const hadLessonCount = allEnriched.filter(c => c.hasHadLesson).length;
+      const neverLessonCount = allEnriched.length - hadLessonCount;
+
+      const availableDepts = Array.from(new Set(
+        allEnriched
+          .filter(c => promoHubState.fieldCategoryFilter === 'ALL' || c.fieldCategory === promoHubState.fieldCategoryFilter)
+          .map(c => c.department)
+          .filter(Boolean)
+      )).sort((a, b) => a.localeCompare(b, 'el'));
+
+      const catCounts = {};
+      allEnriched.forEach(c => {
+        if (promoHubState.lessonHistoryFilter === 'HAD_LESSON' && !c.hasHadLesson) return;
+        if (promoHubState.lessonHistoryFilter === 'NEVER_LESSON' && c.hasHadLesson) return;
+        catCounts[c.fieldCategory] = (catCounts[c.fieldCategory] || 0) + 1;
+      });
+      const filteredTotalByHistory = Object.values(catCounts).reduce((a, b) => a + b, 0);
 
       const headerHtml = `
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
           <div class="flex flex-wrap justify-between items-center gap-2">
             <div>
-              <h2 class="text-lg font-extrabold text-slate-900">📣 Προώθηση &amp; Μαζική Επικοινωνία</h2>
-              <p class="text-xs text-slate-500">Στείλε προωθητικά μηνύματα σε επιλεγμένα κινητά μέσω <strong>Viber</strong> ή σε λίστα <strong>Email (BCC)</strong>.</p>
+              <h2 class="text-lg font-extrabold text-slate-900">📣 Προώθηση &amp; Στοχευμένο Marketing</h2>
+              <p class="text-xs text-slate-500">Διαχώρισε φοιτητές (έχουν κάνει μάθημα vs ποτέ) και στόχευσε ανά κατηγορία σπουδών ή τμήμα σε <strong>Viber</strong> &amp; <strong>Email (BCC)</strong>.</p>
             </div>
             <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
               <button type="button" onclick="promoHubState.channel='viber'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${isViber ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
@@ -9757,14 +9928,56 @@ Please consider the environment before printing this email.`;
               </button>
             </div>
           </div>
+
+          <!-- Μπάρα Έξυπνης Τμηματοποίησης (Segmentation) -->
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide">🎯 Στόχευση Κοινού (Segmentation)</span>
+              ${(promoHubState.lessonHistoryFilter !== 'ALL' || promoHubState.fieldCategoryFilter !== 'ALL' || promoHubState.departmentFilter !== 'ALL')
+                ? `<button type="button" onclick="promoHubState.lessonHistoryFilter='ALL'; promoHubState.fieldCategoryFilter='ALL'; promoHubState.departmentFilter='ALL'; render();" class="text-[11px] font-bold text-red-800 underline">↺ Καθαρισμός Φίλτρων</button>`
+                : ''}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <div>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">1. Ιστορικό Μαθημάτων</label>
+                <div class="grid grid-cols-3 gap-1 bg-white p-1 rounded-xl border border-slate-200 text-[10px]">
+                  <button type="button" onclick="promoHubState.lessonHistoryFilter='ALL'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.lessonHistoryFilter === 'ALL' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'}">
+                    Όλοι (${allEnriched.length})
+                  </button>
+                  <button type="button" onclick="promoHubState.lessonHistoryFilter='HAD_LESSON'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.lessonHistoryFilter === 'HAD_LESSON' ? 'bg-emerald-700 text-white' : 'text-emerald-800 hover:bg-emerald-50'}">
+                    ✅ Μαθητές (${hadLessonCount})
+                  </button>
+                  <button type="button" onclick="promoHubState.lessonHistoryFilter='NEVER_LESSON'; render();" class="py-1.5 px-1 rounded-lg font-bold transition ${promoHubState.lessonHistoryFilter === 'NEVER_LESSON' ? 'bg-amber-600 text-white' : 'text-amber-800 hover:bg-amber-50'}">
+                    🆕 Ποτέ (${neverLessonCount})
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">2. Κατηγορία Σπουδών (Αυτόματη)</label>
+                <select onchange="promoHubState.fieldCategoryFilter = this.value; promoHubState.departmentFilter = 'ALL'; render();" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-white text-slate-800 outline-none">
+                  ${PROMO_FIELD_CATEGORIES.map(cat => {
+                    const cnt = cat.id === 'ALL' ? filteredTotalByHistory : (catCounts[cat.id] || 0);
+                    return `<option value="${cat.id}" ${promoHubState.fieldCategoryFilter === cat.id ? 'selected' : ''}>${cat.label} (${cnt})</option>`;
+                  }).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-slate-500 block mb-1">3. Συγκεκριμένο Τμήμα / Σχολή</label>
+                <select onchange="promoHubState.departmentFilter = this.value; render();" class="w-full border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-white text-slate-800 outline-none">
+                  <option value="ALL" ${promoHubState.departmentFilter === 'ALL' ? 'selected' : ''}>Όλα τα Τμήματα (${availableDepts.length})</option>
+                  ${availableDepts.map(d => `<option value="${d}" ${promoHubState.departmentFilter === d ? 'selected' : ''}>${d}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+          </div>
         </div>`;
 
       if (isViber) {
-        const contacts = getPromoPhoneContacts();
+        const contacts = getPromoPhoneContacts(true);
         const q = (promoHubState.viberSearch || '').trim().toLowerCase();
         const filteredContacts = contacts.filter(c => {
           if (!q) return true;
-          return `${c.name} ${c.phoneRaw} ${c.subtitle}`.toLowerCase().includes(q);
+          return `${c.name} ${c.phoneRaw} ${c.subtitle} ${c.fieldCategory}`.toLowerCase().includes(q);
         });
         const queue = getPromoViberQueue();
         const sentCount = queue.filter(x => promoHubState.viberSentPhones.has(x.phoneViber)).length;
@@ -9776,9 +9989,11 @@ Please consider the environment before printing this email.`;
               <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
                 <div class="flex flex-wrap justify-between items-center gap-2">
                   <label class="text-xs font-extrabold text-slate-800">1. Προωθητικό Μήνυμα (Viber)</label>
-                  <div class="flex gap-1.5 text-[11px]">
+                  <div class="flex flex-wrap gap-1.5 text-[11px]">
+                    <button type="button" onclick="applyPromoHubTemplate('notes')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-bold text-emerald-800 border border-emerald-200">📚 Σημειώσεις</button>
+                    <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 font-bold text-purple-800 border border-purple-200">🎁 Προσφορά</button>
+                    <button type="button" onclick="applyPromoHubTemplate('returning')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 font-bold text-amber-800 border border-amber-200">⭐ Μαθητές μας</button>
                     <button type="button" onclick="applyPromoHubTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
-                    <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 font-bold text-purple-800">🎁 Προσφορά</button>
                   </div>
                 </div>
                 <textarea rows="6" oninput="promoHubState.viberMessage = this.value" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs leading-relaxed outline-none focus:border-purple-700">${promoHubState.viberMessage}</textarea>
@@ -9795,16 +10010,22 @@ Please consider the environment before printing this email.`;
 
               <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
                 <div class="flex flex-wrap justify-between items-center gap-2">
-                  <label class="text-xs font-extrabold text-slate-800">3. Επιλογή από Επαφές (${contacts.length} με κινητό)</label>
+                  <label class="text-xs font-extrabold text-slate-800">3. Φιλτραρισμένες Επαφές με Κινητό (${filteredContacts.length})</label>
                   <div class="flex gap-1.5 text-[11px]">
-                    <button type="button" onclick="toggleAllPromoViberContacts(true)" class="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 font-bold border border-purple-200">✓ Όλες</button>
-                    <button type="button" onclick="toggleAllPromoViberContacts(false)" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold border border-slate-200">✕ Καμία</button>
+                    <button type="button" onclick="toggleAllPromoViberContacts(true)" class="px-2 py-1 rounded-lg bg-purple-50 text-purple-800 font-bold border border-purple-200">✓ Επιλογή Όλων</button>
+                    <button type="button" onclick="toggleAllPromoViberContacts(false)" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold border border-slate-200">✕ Αποεπιλογή</button>
                   </div>
                 </div>
-                <input id="promoViberSearchInput" type="text" value="${promoHubState.viberSearch}" oninput="promoHubState.viberSearch = this.value; render(); const el=document.getElementById('promoViberSearchInput'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση επαφής ή κινητού..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-purple-700" />
-                <div class="max-h-56 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+                <input id="promoViberSearchInput" type="text" value="${promoHubState.viberSearch}" oninput="promoHubState.viberSearch = this.value; render(); const el=document.getElementById('promoViberSearchInput'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση επαφής, σχολής ή κινητού..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-purple-700" />
+                <div class="max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
                   ${filteredContacts.length ? filteredContacts.map(c => {
                     const checked = promoHubState.viberSelectedKeys.has(c.key);
+                    const lessonBadge = c.hasHadLesson
+                      ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">✅ Μαθητής</span>'
+                      : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 shrink-0">🆕 Ποτέ μάθημα</span>';
+                    const catBadge = c.fieldCategory !== 'ΑΛΛΟ'
+                      ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">${c.fieldCategory}</span>`
+                      : '';
                     return `
                       <label class="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer">
                         <div class="flex items-center gap-2 min-w-0">
@@ -9814,9 +10035,9 @@ Please consider the environment before printing this email.`;
                             <p class="text-[10px] text-slate-400 truncate">${c.phoneRaw}${c.subtitle ? ' • ' + c.subtitle : ''}</p>
                           </div>
                         </div>
-                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">${c.source === 'manual' ? 'Ενδιαφ.' : 'Φοιτ.'}</span>
+                        <div class="flex items-center gap-1 shrink-0">${catBadge}${lessonBadge}</div>
                       </label>`;
-                  }).join('') : '<p class="text-center text-xs text-slate-400 py-4">Δεν βρέθηκαν επαφές με κινητό.</p>'}
+                  }).join('') : '<p class="text-center text-xs text-slate-400 py-4">Δεν βρέθηκαν επαφές με κινητό για αυτά τα φίλτρα.</p>'}
                 </div>
               </div>
             </div>
@@ -9848,7 +10069,10 @@ Please consider the environment before printing this email.`;
                   return `
                     <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${isSent ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200'} text-xs">
                       <div class="min-w-0">
-                        <p class="font-bold text-slate-900 truncate">${item.name}</p>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <p class="font-bold text-slate-900 truncate">${item.name}</p>
+                          ${!item.isManual ? (item.hasHadLesson ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">✅ Μαθητής</span>' : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">🆕 Ποτέ</span>') : ''}
+                        </div>
                         <p class="text-[11px] font-mono text-slate-600">${item.phoneViber}</p>
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
@@ -9870,7 +10094,7 @@ Please consider the environment before printing this email.`;
           <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-sm space-y-3.5">
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="text-xs font-bold text-slate-700">Κοινό Παραληπτών (BCC)</label>
+                <label class="text-xs font-bold text-slate-700">Πηγή Παραληπτών (συνδυάζεται με τα φίλτρα πάνω)</label>
                 <select onchange="promoHubState.emailAudience = this.value; render();" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-slate-50">
                   <option value="all" ${promoHubState.emailAudience === 'all' ? 'selected' : ''}>Όλοι (Εγγεγραμμένοι + Ενδιαφερόμενοι)</option>
                   <option value="students" ${promoHubState.emailAudience === 'students' ? 'selected' : ''}>Μόνο Εγγεγραμμένοι Φοιτητές</option>
@@ -9900,8 +10124,10 @@ Please consider the environment before printing this email.`;
 
             <div class="flex flex-wrap gap-1.5 items-center text-xs">
               <span class="font-semibold text-slate-500">Πρότυπο:</span>
+              <button type="button" onclick="applyPromoHubTemplate('notes')" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 font-bold text-emerald-800 border border-emerald-200">📚 Σημειώσεις / Υλικό</button>
+              <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 font-bold text-red-800 border border-red-200">🎁 Προσφορά</button>
+              <button type="button" onclick="applyPromoHubTemplate('returning')" class="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 font-bold text-amber-800 border border-amber-200">⭐ Μαθητές μας</button>
               <button type="button" onclick="applyPromoHubTemplate('announcement')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold text-slate-700">📢 Ανακοίνωση</button>
-              <button type="button" onclick="applyPromoHubTemplate('promo')" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 font-bold text-red-800">🎁 Προσφορά / Προϊόν</button>
             </div>
 
             <div>
