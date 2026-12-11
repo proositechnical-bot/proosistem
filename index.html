@@ -10679,9 +10679,7 @@ Please consider the environment before printing this email.`;
         .replace(/\{ΜΑΘΗΜΑ\}/g, coursePart);
 
       if (!filled.includes('{LINK}')) {
-        filled += '
-
-{LINK}';
+        filled += '\n\n{LINK}';
       }
 
       const plainStr = filled.replace(/\{LINK\}/g, inviteUrl);
@@ -10690,8 +10688,7 @@ Please consider the environment before printing this email.`;
       const linkHtml = `<a href="${inviteUrl}" target="_blank" style="display:inline-block;background-color:#991b1b;color:#ffffff;font-weight:bold;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;">${esc(linkLabel)}</a>`;
       const htmlBody = esc(filled)
         .replace(/\{LINK\}/g, linkHtml)
-        .replace(/
-/g, '<br>');
+        .replace(/\n/g, '<br>');
       const htmlStr = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1e293b;line-height:1.6;">${htmlBody}</div>`;
 
       return { htmlStr, plainStr };
