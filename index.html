@@ -55,6 +55,78 @@
     </div>
   </div>
 
+  <!-- ================= PUBLIC REVIEW SCREEN (?review=TOKEN) ================= -->
+  <div id="reviewScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
+    <div class="bg-white w-full max-w-md rounded-3xl p-6 sm:p-7 shadow-xl border border-slate-200 space-y-5 text-center">
+      <div class="flex flex-col items-center space-y-2">
+        <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-16 h-16 rounded-2xl object-contain bg-white p-1 border border-slate-100 shadow-sm" />
+        <h1 class="font-extrabold text-xl text-slate-900">Αξιολόγηση Υπηρεσιών</h1>
+        <p id="revGreeting" class="text-xs sm:text-sm text-slate-500 leading-relaxed">
+          Σας ευχαριστούμε για την προτίμησή σας. Η ανατροφοδότησή σας είναι απαραίτητη για τη διασφάλιση της ποιότητάς μας.
+        </p>
+        <p id="revCourseMeta" class="hidden text-[11px] font-bold text-red-800 bg-red-50 px-3 py-1 rounded-full border border-red-100"></p>
+      </div>
+
+      <!-- Loading -->
+      <div id="revLoading" class="py-6 text-xs text-slate-400 font-semibold">Φόρτωση φόρμας αξιολόγησης...</div>
+
+      <!-- Step 1: Stars -->
+      <div id="revStepStars" class="hidden space-y-5">
+        <div id="revStarsRow" class="flex justify-center items-center gap-2 py-2">
+          <button type="button" onclick="selectReviewStar(1)" data-star="1" class="rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer">★</button>
+          <button type="button" onclick="selectReviewStar(2)" data-star="2" class="rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer">★</button>
+          <button type="button" onclick="selectReviewStar(3)" data-star="3" class="rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer">★</button>
+          <button type="button" onclick="selectReviewStar(4)" data-star="4" class="rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer">★</button>
+          <button type="button" onclick="selectReviewStar(5)" data-star="5" class="rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer">★</button>
+        </div>
+        <p id="revStarLabel" class="text-xs font-bold text-slate-500 min-h-[18px]">Επίλεξε από 1 έως 5 αστέρια</p>
+        <button type="button" id="revNextBtn" onclick="proceedReviewStep()" disabled class="w-full py-3 rounded-xl bg-red-800 disabled:bg-slate-300 text-white font-bold text-sm shadow-sm active:scale-95 transition">
+          ΕΠΟΜΕΝΟ
+        </button>
+      </div>
+
+      <!-- Step 2a: Private Feedback (1-3 stars) -->
+      <div id="revStepPrivate" class="hidden space-y-3.5 text-left">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-center">
+          <p class="text-xs font-bold text-amber-900">Λυπούμαστε που η εμπειρία σας δεν ήταν άριστη.</p>
+          <p class="text-[11px] text-amber-800 mt-0.5">Πείτε μας τι θα μπορούσαμε να βελτιώσουμε ώστε να το διορθώσουμε άμεσα.</p>
+        </div>
+        <div>
+          <label class="text-xs font-bold text-slate-700">Το σχόλιό σας / Παράπονο</label>
+          <textarea id="revFeedbackInput" rows="4" placeholder="Γράψτε μας αναλυτικά τι δεν σας άρεσε ή τι θα θέλατε διαφορετικά..." class="w-full mt-1 border border-slate-300 rounded-xl p-3 text-xs outline-none focus:border-red-800"></textarea>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" onclick="document.getElementById('revStepPrivate').classList.add('hidden'); document.getElementById('revStepStars').classList.remove('hidden');" class="px-4 py-3 rounded-xl border border-slate-300 text-slate-600 font-bold text-xs">
+            ← Πίσω
+          </button>
+          <button type="button" id="revSubmitPrivateBtn" onclick="submitPrivateReview()" class="flex-1 py-3 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-sm shadow-sm active:scale-95 transition">
+            Αποστολή Αξιολόγησης
+          </button>
+        </div>
+      </div>
+
+      <!-- Step 2b: Google Redirect (4-5 stars) -->
+      <div id="revStepGoogle" class="hidden space-y-4">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-1.5">
+          <p class="text-base font-extrabold text-emerald-800">🎉 Σας ευχαριστούμε πολύ!</p>
+          <p class="text-xs text-emerald-700">Χαιρόμαστε ιδιαίτερα που μείνατε ευχαριστημένοι! Θα μας βοηθούσε πάρα πολύ αν μοιραζόσασταν την εμπειρία σας με μια σύντομη κριτική στη Google.</p>
+        </div>
+        <a id="revGoogleLinkBtn" href="#" target="_self" class="block w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-sm shadow-sm transition">
+          ⭐ Αξιολόγηση στη Google
+        </a>
+        <p class="text-[11px] text-slate-400">Αυτόματη ανακατεύθυνση σε 2 δευτερόλεπτα...</p>
+      </div>
+
+      <!-- Done / Already submitted / Error -->
+      <div id="revStepDone" class="hidden bg-emerald-50 border border-emerald-200 rounded-2xl p-5 space-y-1.5">
+        <p class="font-extrabold text-emerald-800 text-base">✓ Σας ευχαριστούμε!</p>
+        <p id="revDoneMsg" class="text-xs text-emerald-700">Η αξιολόγησή σας καταχωρήθηκε με επιτυχία.</p>
+      </div>
+
+      <div id="revStepError" class="hidden bg-rose-50 border border-rose-200 rounded-2xl p-4 text-xs text-rose-800 font-semibold"></div>
+    </div>
+  </div>
+
   <!-- ================= LOGIN SCREEN ================= -->
   <div id="loginScreen" class="hidden min-h-screen flex items-center justify-center p-4 bg-slate-100">
     <div class="bg-white w-full max-w-sm rounded-3xl p-6 shadow-lg border border-slate-200 space-y-5">
@@ -112,6 +184,10 @@
           </button>
           <button onclick="setTab('admin_promo')" id="promoHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             📣 <span class="hidden sm:inline">Προώθηση</span>
+          </button>
+          <button onclick="setTab('admin_reviews')" id="reviewsHeaderBtn" class="hidden relative bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
+            ⭐ <span class="hidden sm:inline">Αξιολογήσεις</span>
+            <span id="reviewsBadgeCount" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-red-950 text-[10px] font-extrabold">0</span>
           </button>
           <button onclick="openExportModal()" id="exportHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             📥 Excel
@@ -1125,6 +1201,7 @@
     let schoolCourses = [];
     let schoolDepartments = [];
     let interestedLeads = [];
+    let studentReviews = [];
     let unsubscribedEmails = new Set();
 
     let studentFilterTab = 'debt';
@@ -1564,6 +1641,14 @@
 
     async function checkSession() {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('review')) {
+        document.getElementById('reviewScreen').classList.remove('hidden');
+        document.getElementById('unsubscribeScreen').classList.add('hidden');
+        document.getElementById('loginScreen').classList.add('hidden');
+        document.getElementById('appShell').classList.add('hidden');
+        await initPublicReviewScreen(params.get('review').trim());
+        return;
+      }
       if (params.get('unsubscribe') === '1' || params.has('unsubscribe')) {
         document.getElementById('unsubscribeScreen').classList.remove('hidden');
         document.getElementById('loginScreen').classList.add('hidden');
@@ -1666,6 +1751,8 @@
         notifBtn.classList.remove('hidden');
         schedBtn.classList.remove('hidden');
         if (promoBtn) promoBtn.classList.remove('hidden');
+        const revBtnInit = document.getElementById('reviewsHeaderBtn');
+        if (revBtnInit) revBtnInit.classList.remove('hidden');
         const activeTutors = tutors.filter(t => t.is_active !== false);
         sel.innerHTML = activeTutors.map(t => `<option value="${t.id}">${t.short_name}</option>`).join('');
         currentTutorId = userProfile.id;
@@ -1688,6 +1775,8 @@
         notifBtn.classList.add('hidden');
         schedBtn.classList.add('hidden');
         if (promoBtn) promoBtn.classList.add('hidden');
+        const revBtnHide = document.getElementById('reviewsHeaderBtn');
+        if (revBtnHide) revBtnHide.classList.add('hidden');
         sel.classList.add('hidden');
         badge.textContent = userProfile.short_name;
         badge.classList.remove('hidden');
@@ -1773,6 +1862,18 @@
       } catch (e) {
         unsubscribedEmails = new Set();
       }
+
+      // Φόρτωση Αξιολογήσεων Φοιτητών (student_reviews)
+      try {
+        const { data: revData } = await db
+          .from('student_reviews')
+          .select('*')
+          .order('sent_at', { ascending: false });
+        studentReviews = revData || [];
+      } catch (e) {
+        studentReviews = [];
+      }
+      updateReviewsBadge();
 
       // Φόρτωση ειδοποιήσεων τελευταίων 10 ημερών (για Admin)
       const tenDaysAgo = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
@@ -2001,6 +2102,8 @@
         notifBtn.classList.remove('hidden');
         schedBtn.classList.remove('hidden');
         if (promoBtn) promoBtn.classList.remove('hidden');
+        const revBtnTog1 = document.getElementById('reviewsHeaderBtn');
+        if (revBtnTog1) revBtnTog1.classList.remove('hidden');
         currentTab = 'admin_cash';
       } else {
         const activeTutors = tutors.filter(t => t.is_active !== false);
@@ -2014,6 +2117,8 @@
         notifBtn.classList.add('hidden');
         schedBtn.classList.add('hidden');
         if (promoBtn) promoBtn.classList.add('hidden');
+        const revBtnTog2 = document.getElementById('reviewsHeaderBtn');
+        if (revBtnTog2) revBtnTog2.classList.add('hidden');
         currentTab = 'active';
       }
       renderNav();
@@ -4266,6 +4371,10 @@
 
         else if (currentTab === 'admin_promo') {
           renderAdminPromoTab(container);
+        }
+
+        else if (currentTab === 'admin_reviews') {
+          renderAdminReviewsTab(container);
         }
       }
     }
@@ -10349,6 +10458,550 @@ Please consider the environment before printing this email.`;
             </div>
           </div>`;
       }
+    }
+
+
+    // ================= ΣΥΣΤΗΜΑ ΑΞΙΟΛΟΓΗΣΕΩΝ (1-ΚΛΙΚ + 3-DAY REMINDER + ΦΙΛΤΡΟ GOOGLE) =================
+    const DEFAULT_GOOGLE_REVIEW_URL = 'https://www.google.com/maps/place/%CE%A0%CE%A1%CE%9F%CE%A9%CE%A3%CE%97+STEM+-+%CE%A0%CE%B1%CE%BD%CE%B5%CF%80%CE%B9%CF%83%CF%84%CE%B7%CE%BC%CE%B9%CE%B1%CE%BA%CE%AC+%CE%A6%CF%81%CE%BF%CE%BD%CF%84%CE%B9%CF%83%CF%84%CE%AE%CF%81%CE%B9%CE%B1+%7C+%CE%A6%CE%BF%CE%B9%CF%84%CE%B7%CF%84%CE%B9%CE%BA%CE%AC+%CE%9C%CE%B1%CE%B8%CE%AE%CE%BC%CE%B1%CF%84%CE%B1/@37.9519907,23.632701,17z/data=!4m16!1m9!3m8!1s0x6ea346b7df60da8b:0xf4f4270ae2df3c39!2zzqDOoc6fzqnOo86XIFNURU0gLSDOoM6xzr3Otc-AzrnPg8-EzrfOvM65zrHOus6sIM6mz4HOv869z4TOuc-Dz4TOrs-BzrnOsSB8IM6mzr_Ouc-EzrfPhM65zrrOrCDOnM6xzrjOrs68zrHPhM6x!8m2!3d37.9519865!4d23.6352759!9m1!1b1!16s%2Fg%2F11zzzg20z5!3m5!1s0x6ea346b7df60da8b:0xf4f4270ae2df3c39!8m2!3d37.9519865!4d23.6352759!16s%2Fg%2F11zzzg20z5?authuser=0&entry=ttu&g_ep=EgoyMDI2MTIwOC4wIKXMDSoASAFQAw%3D%3D';
+
+    function getGoogleReviewUrl() {
+      return localStorage.getItem('proosi_google_review_url') || DEFAULT_GOOGLE_REVIEW_URL;
+    }
+
+    function getReviewBaseUrl() {
+      return window.location.origin + window.location.pathname;
+    }
+
+    function buildReviewInviteUrl(token) {
+      return `${getReviewBaseUrl()}?review=${encodeURIComponent(token)}`;
+    }
+
+    function generateReviewToken() {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+      let out = '';
+      for (let i = 0; i < 8; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function isReviewReminderDue(rev) {
+      if (!rev || rev.submitted_at || rev.reminder_sent_at || !rev.sent_at) return false;
+      const sentMs = new Date(rev.sent_at).getTime();
+      if (isNaN(sentMs)) return false;
+      return (Date.now() - sentMs) >= (3 * 24 * 60 * 60 * 1000);
+    }
+
+    function updateReviewsBadge() {
+      const badge = document.getElementById('reviewsBadgeCount');
+      if (!badge || !isAdminUser) return;
+      const dueReminders = studentReviews.filter(isReviewReminderDue).length;
+      const openComplaints = studentReviews.filter(r => r.rating && r.rating <= 3 && r.complaint_status !== 'ΛΥΘΗΚΕ').length;
+      const total = dueReminders + openComplaints;
+      badge.textContent = total;
+      badge.classList.toggle('hidden', total === 0);
+    }
+
+    // --- PUBLIC REVIEW FLOW (?review=TOKEN) ---
+    let publicReviewState = { token: '', rating: 0, info: null };
+
+    async function initPublicReviewScreen(token) {
+      publicReviewState = { token, rating: 0, info: null };
+      const loadEl = document.getElementById('revLoading');
+      const starsEl = document.getElementById('revStepStars');
+      const doneEl = document.getElementById('revStepDone');
+      const errEl = document.getElementById('revStepError');
+
+      try {
+        const { data, error } = await db.rpc('get_review_invite', { p_token: token });
+        loadEl.classList.add('hidden');
+        if (error || !data || !data.found) {
+          errEl.textContent = 'Ο σύνδεσμος αξιολόγησης δεν βρέθηκε ή έχει λήξει.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        publicReviewState.info = data;
+        if (data.student_name) {
+          const nice = data.student_name.trim().split(' ')[0];
+          const formatted = nice ? nice.charAt(0).toUpperCase() + nice.slice(1).toLowerCase() : '';
+          if (formatted) {
+            document.getElementById('revGreeting').textContent = `Αγαπητέ/ή ${formatted}, σας ευχαριστούμε για την εμπιστοσύνη σας στην Πρόωση STEM! Η γνώμη σας είναι πολύτιμη για εμάς.`;
+          }
+        }
+        if (data.course_title) {
+          const metaEl = document.getElementById('revCourseMeta');
+          metaEl.textContent = data.tutor_name ? `${data.course_title} • ${data.tutor_name}` : data.course_title;
+          metaEl.classList.remove('hidden');
+        }
+        if (data.already_submitted) {
+          document.getElementById('revDoneMsg').textContent = 'Έχετε ήδη υποβάλει την αξιολόγησή σας. Σας ευχαριστούμε θερμά!';
+          doneEl.classList.remove('hidden');
+          return;
+        }
+        starsEl.classList.remove('hidden');
+      } catch (e) {
+        loadEl.classList.add('hidden');
+        errEl.textContent = 'Παρουσιάστηκε σφάλμα φόρτωσης. Δοκιμάστε ξανά σε λίγο.';
+        errEl.classList.remove('hidden');
+      }
+    }
+
+    function selectReviewStar(val) {
+      publicReviewState.rating = val;
+      const labels = {
+        1: '1/5 — Πολύ δυσαρεστημένος/η',
+        2: '2/5 — Δυσαρεστημένος/η',
+        3: '3/5 — Μέτρια εμπειρία',
+        4: '4/5 — Πολύ καλή εμπειρία!',
+        5: '5/5 — Εξαιρετική εμπειρία!'
+      };
+      document.querySelectorAll('.rev-star').forEach(btn => {
+        const s = Number(btn.getAttribute('data-star'));
+        btn.className = s <= val
+          ? 'rev-star text-4xl sm:text-5xl text-amber-400 scale-110 transition cursor-pointer'
+          : 'rev-star text-4xl sm:text-5xl text-slate-300 hover:scale-110 transition cursor-pointer';
+      });
+      document.getElementById('revStarLabel').textContent = labels[val] || '';
+      document.getElementById('revNextBtn').disabled = false;
+    }
+
+    async function proceedReviewStep() {
+      const rating = publicReviewState.rating;
+      if (!rating) return;
+
+      if (rating >= 4) {
+        const btn = document.getElementById('revNextBtn');
+        btn.textContent = 'Αποθήκευση...';
+        btn.disabled = true;
+        await db.rpc('submit_review_response', {
+          p_token: publicReviewState.token,
+          p_rating: rating,
+          p_feedback: null,
+          p_redirected_google: true
+        });
+        document.getElementById('revStepStars').classList.add('hidden');
+        const gUrl = getGoogleReviewUrl();
+        document.getElementById('revGoogleLinkBtn').href = gUrl;
+        document.getElementById('revStepGoogle').classList.remove('hidden');
+        setTimeout(() => { window.location.href = gUrl; }, 2000);
+      } else {
+        document.getElementById('revStepStars').classList.add('hidden');
+        document.getElementById('revStepPrivate').classList.remove('hidden');
+      }
+    }
+
+    async function submitPrivateReview() {
+      const btn = document.getElementById('revSubmitPrivateBtn');
+      const feedback = (document.getElementById('revFeedbackInput').value || '').trim();
+      btn.textContent = 'Αποστολή...';
+      btn.disabled = true;
+
+      const { error } = await db.rpc('submit_review_response', {
+        p_token: publicReviewState.token,
+        p_rating: publicReviewState.rating,
+        p_feedback: feedback || '(Χωρίς σχόλιο)',
+        p_redirected_google: false
+      });
+
+      btn.textContent = 'Αποστολή Αξιολόγησης';
+      btn.disabled = false;
+      if (error) {
+        alert('Σφάλμα αποστολής: ' + error.message);
+        return;
+      }
+      document.getElementById('revStepPrivate').classList.add('hidden');
+      document.getElementById('revDoneMsg').textContent = 'Ευχαριστούμε για την ειλικρινή σας αξιολόγηση! Η ομάδα μας θα εξετάσει άμεσα το σχόλιό σας.';
+      document.getElementById('revStepDone').classList.remove('hidden');
+    }
+
+    // --- ADMIN REVIEWS TAB ---
+    let reviewsTabState = {
+      filter: 'ALL', // 'ALL' | 'COMPLAINTS' | 'GOOGLE' | 'PENDING' | 'REMINDERS'
+      selectedStudentId: '',
+      studentSearch: '',
+      lastCreatedToken: null
+    };
+
+    function buildReviewMessageText(studentFirstName, courseTitle, inviteUrl, isReminder = false) {
+      const nice = (studentFirstName || '').trim();
+      const greet = nice
+        ? `Αγαπητέ/ή ${nice.charAt(0).toUpperCase() + nice.slice(1).toLowerCase()},`
+        : 'Καλησπέρα,';
+      const coursePart = courseTitle ? ` για το μάθημα ${courseTitle}` : '';
+      if (isReminder) {
+        return `${greet}
+
+Μια φιλική υπενθύμιση — αν έχεις 30 δευτερόλεπτα, θα μας βοηθούσε πάρα πολύ να αξιολογήσεις την εμπειρία σου μαζί μας${coursePart} στον παρακάτω σύνδεσμο:
+${inviteUrl}
+
+Ευχαριστούμε πολύ για τον χρόνο σου!
+Η Ομάδα της Πρόωσης STEM`;
+      }
+      return `${greet}
+
+Θα θέλαμε να σε ευχαριστήσουμε θερμά για την εμπιστοσύνη που έδειξες στην Πρόωση STEM${coursePart}!
+
+Για να συνεχίσουμε να προσφέρουμε υπηρεσίες υψηλού επιπέδου, η γνώμη σου είναι πολύτιμη. Θα αφιέρωνες 30 δευτερόλεπτα για να μας αξιολογήσεις εδώ;
+${inviteUrl}
+
+Σας ευχαριστούμε πολύ!
+Η Ομάδα της Πρόωσης STEM
+2104446072 | info@proosistem.gr`;
+    }
+
+    async function createReviewInviteForStudent(channel) {
+      const stId = reviewsTabState.selectedStudentId;
+      const st = students.find(s => s.id === stId);
+      if (!st) {
+        alert('Επίλεξε πρώτα έναν φοιτητή.');
+        return;
+      }
+
+      const stReqs = requests.filter(r => r.student_id === st.id && (r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' || r.status === 'OK'));
+      const latestReq = stReqs[stReqs.length - 1] || requests.find(r => r.student_id === st.id) || null;
+      const token = generateReviewToken();
+
+      const payload = {
+        token,
+        student_id: st.id,
+        student_name: `${st.last_name || ''} ${st.first_name || ''}`.trim(),
+        student_email: (st.email || '').trim().toLowerCase() || null,
+        student_phone: (st.phone || '').trim() || null,
+        tutor_id: latestReq?.tutor_id || null,
+        tutor_name: latestReq?.tutors?.short_name || latestReq?.alt_tutor_name || null,
+        course_title: latestReq?.course_title_snapshot || null,
+        channel_sent: channel,
+        sent_at: new Date().toISOString()
+      };
+
+      const { error } = await db.from('student_reviews').insert(payload);
+      if (error) {
+        alert('Σφάλμα (βεβαιώσου ότι έτρεξες το SQL για τον πίνακα student_reviews): ' + error.message);
+        return;
+      }
+
+      await loadAllData();
+      const inviteUrl = buildReviewInviteUrl(token);
+      const bodyText = buildReviewMessageText(st.first_name || st.last_name, payload.course_title, inviteUrl, false);
+      const subject = 'Αξιολόγηση της εμπειρίας σου — ΠΡΟΩΣΗ STEM';
+
+      launchReviewChannel(channel, payload.student_email, payload.student_phone, subject, bodyText, inviteUrl);
+      render();
+    }
+
+    function launchReviewChannel(channel, email, phone, subject, bodyText, inviteUrl) {
+      if (channel === 'gmail') {
+        const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email || '')}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`;
+        window.open(url, '_blank');
+        showToast('✓ Άνοιξε το Gmail με έτοιμη την πρόσκληση!');
+      } else if (channel === 'mailto') {
+        window.open(`mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(bodyText)}`, '_blank');
+        showToast('✓ Άνοιξε η εφαρμογή Email!');
+      } else if (channel === 'viber') {
+        const vp = formatPhoneForViber(phone || '');
+        copyTextToClipboard(bodyText, '✓ Αντιγράφηκε το μήνυμα! Άνοιγμα Viber (Ctrl+V & Enter).');
+        if (vp) window.location.href = `viber://chat?number=${encodeURIComponent(vp)}`;
+        else window.location.href = `viber://forward?text=${encodeURIComponent(bodyText)}`;
+      } else {
+        copyTextToClipboard(inviteUrl, '✓ Το link αξιολόγησης αντιγράφηκε!');
+      }
+    }
+
+    async function sendReviewReminder(reviewId, channel) {
+      const rev = studentReviews.find(r => r.id === reviewId);
+      if (!rev) return;
+
+      const { error } = await db.from('student_reviews')
+        .update({ reminder_sent_at: new Date().toISOString() })
+        .eq('id', reviewId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+
+      const inviteUrl = buildReviewInviteUrl(rev.token);
+      const firstName = (rev.student_name || '').split(' ').slice(-1)[0] || rev.student_name;
+      const bodyText = buildReviewMessageText(firstName, rev.course_title, inviteUrl, true);
+      const subject = 'Υπενθύμιση: Πώς ήταν η εμπειρία σου στην ΠΡΟΩΣΗ STEM;';
+
+      if (channel !== 'mark_only') {
+        launchReviewChannel(channel, rev.student_email, rev.student_phone, subject, bodyText, inviteUrl);
+      } else {
+        showToast('✓ Σημειώθηκε ότι στάλθηκε υπενθύμιση (δεν θα ξαναεμφανιστεί).');
+      }
+      await loadAllData();
+      render();
+    }
+
+    async function updateComplaintStatus(reviewId, newStatus) {
+      const { error } = await db.from('student_reviews')
+        .update({ complaint_status: newStatus })
+        .eq('id', reviewId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      showToast('Η κατάσταση ενημερώθηκε!');
+      await loadAllData();
+      render();
+    }
+
+    async function deleteReviewRecord(reviewId) {
+      if (!confirm('Να διαγραφεί αυτή η εγγραφή αξιολόγησης;')) return;
+      const { error } = await db.from('student_reviews').delete().eq('id', reviewId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      showToast('Η εγγραφή διαγράφηκε.');
+      await loadAllData();
+      render();
+    }
+
+    function saveGoogleReviewUrlSetting() {
+      const val = (document.getElementById('googleReviewUrlInput')?.value || '').trim();
+      if (!val || !val.startsWith('http')) {
+        alert('Βάλε ένα έγκυρο URL (https://...).');
+        return;
+      }
+      localStorage.setItem('proosi_google_review_url', val);
+      showToast('✓ Το Google Review link αποθηκεύτηκε!');
+    }
+
+    function exportReviewsExcel() {
+      if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
+      if (!studentReviews.length) { alert('Δεν υπάρχουν αξιολογήσεις για εξαγωγή.'); return; }
+      const rows = studentReviews.map((r, i) => ({
+        'Α/Α': i + 1,
+        'Φοιτητής': r.student_name || '',
+        'Email': r.student_email || '',
+        'Τηλέφωνο': r.student_phone || '',
+        'Μάθημα': r.course_title || '',
+        'Καθηγητής': r.tutor_name || '',
+        'Αποστολή': r.sent_at ? String(r.sent_at).slice(0, 10) : '',
+        'Υπενθύμιση (3ημ)': r.reminder_sent_at ? String(r.reminder_sent_at).slice(0, 10) : 'ΟΧΙ',
+        'Απάντηση': r.submitted_at ? String(r.submitted_at).slice(0, 10) : 'Εκκρεμεί',
+        'Αστέρια': r.rating || '',
+        'Πήγε Google': r.redirected_to_google ? 'ΝΑΙ' : (r.rating ? 'ΟΧΙ (Ιδιωτικό)' : ''),
+        'Σχόλιο / Παράπονο': r.feedback_text || '',
+        'Κατάσταση Παραπόνου': r.rating && r.rating <= 3 ? (r.complaint_status || 'ΝΕΟ') : ''
+      }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Αξιολογήσεις');
+      XLSX.writeFile(wb, `PROOSI_REVIEWS_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      showToast('✓ Το Excel αξιολογήσεων κατέβηκε!');
+    }
+
+    function renderAdminReviewsTab(container) {
+      const totalSent = studentReviews.length;
+      const submitted = studentReviews.filter(r => r.submitted_at && r.rating);
+      const responseRate = totalSent > 0 ? Math.round((submitted.length / totalSent) * 100) : 0;
+      const avgRating = submitted.length > 0
+        ? (submitted.reduce((s, r) => s + Number(r.rating || 0), 0) / submitted.length).toFixed(2)
+        : '—';
+      const googleCount = submitted.filter(r => r.rating >= 4).length;
+      const complaintCount = submitted.filter(r => r.rating <= 3).length;
+      const dueReminders = studentReviews.filter(isReviewReminderDue);
+
+      // Κατανομή 5 -> 1 αστέρια
+      const starDistHtml = [5, 4, 3, 2, 1].map(star => {
+        const cnt = submitted.filter(r => Number(r.rating) === star).length;
+        const pct = submitted.length > 0 ? Math.round((cnt / submitted.length) * 100) : 0;
+        const barCls = star >= 4 ? 'bg-emerald-600' : (star === 3 ? 'bg-amber-500' : 'bg-rose-600');
+        return `
+          <div class="flex items-center gap-2 text-xs">
+            <span class="w-10 font-bold text-slate-700 shrink-0">${star} ★</span>
+            <div class="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${barCls} rounded-full" style="width: ${pct}%"></div>
+            </div>
+            <span class="w-16 text-right text-[11px] font-bold text-slate-600 shrink-0">${cnt} (${pct}%)</span>
+          </div>`;
+      }).join('');
+
+      // Ανάλυση ανά καθηγητή
+      const tutorStatsMap = {};
+      submitted.forEach(r => {
+        const tn = r.tutor_name || 'Χωρίς Καθηγητή';
+        if (!tutorStatsMap[tn]) tutorStatsMap[tn] = { sum: 0, count: 0, complaints: 0 };
+        tutorStatsMap[tn].sum += Number(r.rating || 0);
+        tutorStatsMap[tn].count += 1;
+        if (r.rating <= 3) tutorStatsMap[tn].complaints += 1;
+      });
+      const tutorRows = Object.entries(tutorStatsMap)
+        .map(([name, st]) => ({ name, avg: (st.sum / st.count).toFixed(2), count: st.count, complaints: st.complaints }))
+        .sort((a, b) => Number(b.avg) - Number(a.avg));
+
+      // Φοιτητές για νέα πρόσκληση
+      const qSt = (reviewsTabState.studentSearch || '').trim().toLowerCase();
+      const eligibleStudents = students.filter(s => {
+        if (!qSt) return true;
+        return `${s.last_name || ''} ${s.first_name || ''} ${s.email || ''} ${s.phone || ''}`.toLowerCase().includes(qSt);
+      });
+      if (!reviewsTabState.selectedStudentId && eligibleStudents.length) {
+        reviewsTabState.selectedStudentId = eligibleStudents[0].id;
+      }
+
+      // Φιλτράρισμα λίστας
+      const filteredList = studentReviews.filter(r => {
+        if (reviewsTabState.filter === 'COMPLAINTS') return r.rating && r.rating <= 3;
+        if (reviewsTabState.filter === 'GOOGLE') return r.rating && r.rating >= 4;
+        if (reviewsTabState.filter === 'PENDING') return !r.submitted_at;
+        if (reviewsTabState.filter === 'REMINDERS') return isReviewReminderDue(r);
+        return true;
+      });
+
+      const remindersHtml = dueReminders.length ? `
+        <div class="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 space-y-2.5 shadow-sm">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-extrabold text-sm text-amber-950">⏰ Έτοιμοι για Υπενθύμιση 3 Ημερών (${dueReminders.length})</h3>
+              <p class="text-[11px] text-amber-800">Πέρασαν 3+ ημέρες χωρίς απάντηση. Στείλε 1-κλικ υπενθύμιση — μετά δεν θα ξαναεμφανιστούν ποτέ.</p>
+            </div>
+          </div>
+          <div class="space-y-2">
+            ${dueReminders.map(r => `
+              <div class="bg-white rounded-xl p-3 border border-amber-200 flex flex-wrap justify-between items-center gap-2 text-xs">
+                <div>
+                  <p class="font-bold text-slate-900">${r.student_name || 'Φοιτητής'} <span class="text-[10px] font-normal text-slate-400">• Στάλθηκε: ${String(r.sent_at).slice(0, 10)}</span></p>
+                  <p class="text-[11px] text-slate-500">${r.course_title || ''}${r.tutor_name ? ' • ' + r.tutor_name : ''}</p>
+                </div>
+                <div class="flex flex-wrap gap-1.5 shrink-0">
+                  <button onclick="sendReviewReminder('${r.id}', 'gmail')" class="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-[11px]">📧 Gmail Reminder</button>
+                  <button onclick="sendReviewReminder('${r.id}', 'viber')" class="px-2.5 py-1.5 rounded-lg bg-purple-700 text-white font-bold text-[11px]">💜 Viber Reminder</button>
+                  <button onclick="sendReviewReminder('${r.id}', 'mark_only')" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-slate-700 font-bold text-[11px]" title="Σήμανση χωρίς αποστολή">✓ Τέλος</button>
+                </div>
+              </div>`).join('')}
+          </div>
+        </div>` : '';
+
+      const listHtml = filteredList.length ? filteredList.map(r => {
+        const isDone = Boolean(r.submitted_at && r.rating);
+        const isComplaint = isDone && r.rating <= 3;
+        const isGoogle = isDone && r.rating >= 4;
+        const starsStr = isDone ? '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating) : 'Εκκρεμεί απάντηση';
+        const badgeCls = isGoogle
+          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+          : isComplaint
+            ? 'bg-rose-50 text-rose-800 border-rose-200'
+            : 'bg-amber-50 text-amber-800 border-amber-200';
+        const statusText = isGoogle
+          ? '🚀 Πήγε Google'
+          : isComplaint
+            ? '🛡️ Ιδιωτικό Παράπονο (Όχι Google)'
+            : (r.reminder_sent_at ? '⏳ Στάλθηκε & Reminder' : '⏳ Αναμονή');
+
+        return `
+          <div class="bg-white rounded-2xl p-3.5 border ${isComplaint ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'} shadow-sm space-y-2 text-xs">
+            <div class="flex flex-wrap justify-between items-start gap-2">
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="font-extrabold text-sm text-slate-900">${r.student_name || 'Φοιτητής'}</span>
+                  <span class="font-extrabold ${isGoogle ? 'text-amber-500' : (isComplaint ? 'text-rose-600' : 'text-slate-400')}">${starsStr}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${badgeCls}">${statusText}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  ${r.course_title || 'Γενική Αξιολόγηση'}${r.tutor_name ? ' • Καθηγητής: ' + r.tutor_name : ''} • Αποστολή: ${r.sent_at ? String(r.sent_at).slice(0, 10) : '-'}
+                </p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${!isDone ? `<button onclick="copyTextToClipboard(buildReviewInviteUrl('${r.token}'), 'Το link αντιγράφηκε!')" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 text-[11px] font-bold text-slate-700">📋 Link</button>` : ''}
+                <button onclick="deleteReviewRecord('${r.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700" title="Διαγραφή">🗑️</button>
+              </div>
+            </div>
+            ${r.feedback_text ? `
+              <div class="bg-white border border-rose-200 rounded-xl p-2.5 text-xs text-slate-800">
+                <strong class="text-rose-800">Σχόλιο / Παράπονο:</strong> ${r.feedback_text}
+              </div>` : ''}
+            ${isComplaint ? `
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span class="text-[11px] font-semibold text-slate-500">Κατάσταση χειρισμού:</span>
+                <div class="flex gap-1.5">
+                  ${['ΝΕΟ', 'ΕΠΙΚΟΙΝΩΝΗΣΑΜΕ', 'ΛΥΘΗΚΕ'].map(st => `
+                    <button onclick="updateComplaintStatus('${r.id}', '${st}')" class="px-2.5 py-1 rounded-lg text-[10px] font-bold border ${(r.complaint_status || 'ΝΕΟ') === st ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">${st}</button>
+                  `).join('')}
+                </div>
+              </div>` : ''}
+          </div>`;
+      }).join('') : '<p class="text-center text-xs text-slate-400 py-8">Δεν υπάρχουν αξιολογήσεις σε αυτή την κατηγορία ακόμα.</p>';
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-wrap justify-between items-center gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">⭐ Αξιολογήσεις &amp; Προστασία Φήμης Google</h2>
+            <p class="text-xs text-slate-500">4–5★ → αυτόματη προώθηση στη Google • 1–3★ → ιδιωτικό παράπονο + ειδοποίηση ntfy • 1-κλικ αποστολή (0% spam).</p>
+          </div>
+          <button onclick="exportReviewsExcel()" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold shadow-sm active:scale-95 transition">
+            📥 Εξαγωγή Excel
+          </button>
+        </div>
+
+        <!-- KPIs -->
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+            <p class="text-[11px] text-slate-500 font-semibold">Προσκλήσεις</p>
+            <p class="text-xl font-extrabold text-slate-900 mt-0.5">${totalSent}</p>
+          </div>
+          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
+            <p class="text-[11px] text-slate-500 font-semibold">Απαντήσεις</p>
+            <p class="text-xl font-extrabold text-blue-700 mt-0.5">${submitted.length} <span class="text-xs font-bold text-slate-400">(${responseRate}%)</span></p>
+          </div>
+          <div class="bg-amber-50/70 rounded-2xl p-3.5 border border-amber-200 shadow-sm">
+            <p class="text-[11px] text-amber-900 font-semibold">Μέσος Όρος</p>
+            <p class="text-xl font-extrabold text-amber-600 mt-0.5">${avgRating} ★</p>
+          </div>
+          <div class="bg-emerald-50/70 rounded-2xl p-3.5 border border-emerald-200 shadow-sm">
+            <p class="text-[11px] text-emerald-900 font-semibold">Πήγαν Google (4–5★)</p>
+            <p class="text-xl font-extrabold text-emerald-700 mt-0.5">${googleCount}</p>
+          </div>
+          <div class="col-span-2 sm:col-span-1 bg-rose-50/70 rounded-2xl p-3.5 border border-rose-200 shadow-sm">
+            <p class="text-[11px] text-rose-900 font-semibold">Ιδιωτικά (1–3★)</p>
+            <p class="text-xl font-extrabold text-rose-700 mt-0.5">${complaintCount}</p>
+          </div>
+        </div>
+
+        ${remindersHtml}
+
+        <!-- Αποστολή Νέας Πρόσκλησης (1-Κλικ) + Κατανομή -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          <div class="bg-white rounded-2xl p-4 border-2 border-red-200 shadow-sm space-y-3">
+            <div>
+              <h3 class="font-extrabold text-sm text-red-900">📨 Αποστολή Νέας Πρόσκλησης Αξιολόγησης (1-Κλικ)</h3>
+              <p class="text-[11px] text-slate-500">Δημιουργεί μοναδικό link για τον φοιτητή και ανοίγει έτοιμο μήνυμα από τον δικό σου λογαριασμό (δεν πάει στα spam).</p>
+            </div>
+            <input type="text" value="${reviewsTabState.studentSearch}" oninput="reviewsTabState.studentSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+            <select onchange="reviewsTabState.selectedStudentId = this.value;" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-white">
+              ${eligibleStudents.map(s => `<option value="${s.id}" ${s.id === reviewsTabState.selectedStudentId ? 'selected' : ''}>${s.last_name} ${s.first_name} ${s.email ? '(' + s.email + ')' : ''}</option>`).join('') || '<option value="">Δεν βρέθηκε φοιτητής</option>'}
+            </select>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+              <button type="button" onclick="createReviewInviteForStudent('gmail')" class="py-2.5 px-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm active:scale-95 transition">📧 Gmail</button>
+              <button type="button" onclick="createReviewInviteForStudent('mailto')" class="py-2.5 px-2 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs shadow-sm active:scale-95 transition">✉️ Email</button>
+              <button type="button" onclick="createReviewInviteForStudent('viber')" class="py-2.5 px-2 rounded-xl bg-purple-700 hover:bg-purple-600 text-white font-bold text-xs shadow-sm active:scale-95 transition">💜 Viber</button>
+              <button type="button" onclick="createReviewInviteForStudent('link')" class="py-2.5 px-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-800 font-bold text-xs">📋 Link</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <h3 class="font-extrabold text-sm text-slate-900">📊 Κατανομή Αστεριών &amp; Καθηγητές</h3>
+            <div class="space-y-1.5">${starDistHtml}</div>
+            ${tutorRows.length ? `
+              <div class="pt-2 border-t border-slate-100 space-y-1">
+                <p class="text-[11px] font-bold text-slate-600">Μέσος όρος ανά Καθηγητή</p>
+                ${tutorRows.map(tr => `
+                  <div class="flex justify-between items-center text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg">
+                    <span class="font-bold text-slate-800">${tr.name}</span>
+                    <span class="font-extrabold text-amber-600">${tr.avg} ★ <span class="text-[10px] text-slate-400 font-normal">(${tr.count} αξ.${tr.complaints ? ', ' + tr.complaints + ' παρ.' : ''})</span></span>
+                  </div>`).join('')}
+              </div>` : ''}
+          </div>
+        </div>
+
+        <!-- Φίλτρα & Ιστορικό Αξιολογήσεων -->
+        <div class="space-y-2.5">
+          <div class="flex flex-wrap gap-1.5 text-xs">
+            <button onclick="reviewsTabState.filter='ALL'; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reviewsTabState.filter === 'ALL' ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'}">Όλες (${totalSent})</button>
+            <button onclick="reviewsTabState.filter='COMPLAINTS'; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reviewsTabState.filter === 'COMPLAINTS' ? 'bg-rose-700 text-white border-rose-700' : 'bg-rose-50 text-rose-800 border-rose-200'}">🛡️ Παράπονα 1–3★ (${complaintCount})</button>
+            <button onclick="reviewsTabState.filter='GOOGLE'; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reviewsTabState.filter === 'GOOGLE' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">🚀 Google 4–5★ (${googleCount})</button>
+            <button onclick="reviewsTabState.filter='PENDING'; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reviewsTabState.filter === 'PENDING' ? 'bg-amber-600 text-white border-amber-600' : 'bg-amber-50 text-amber-800 border-amber-200'}">⏳ Εκκρεμείς (${totalSent - submitted.length})</button>
+            <button onclick="reviewsTabState.filter='REMINDERS'; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reviewsTabState.filter === 'REMINDERS' ? 'bg-purple-700 text-white border-purple-700' : 'bg-purple-50 text-purple-800 border-purple-200'}">⏰ 3-Day Reminder (${dueReminders.length})</button>
+          </div>
+          <div class="space-y-2">${listHtml}</div>
+        </div>
+
+        <!-- Ρύθμιση Google Review Link -->
+        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-wrap items-center gap-2 text-xs">
+          <span class="font-bold text-slate-700 shrink-0">🔗 Google Review Link (4–5★):</span>
+          <input id="googleReviewUrlInput" type="url" value="${getGoogleReviewUrl()}" class="flex-1 min-w-[220px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] font-mono bg-slate-50" />
+          <button type="button" onclick="saveGoogleReviewUrlSetting()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold text-xs">Αποθήκευση</button>
+        </div>`;
     }
 
 checkSession();
