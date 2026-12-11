@@ -9946,6 +9946,93 @@ Please consider the environment before printing this email.`;
       }
     }
 
+    function exportPromoContactsExcel(onlyFiltered = true) {
+      if (typeof XLSX === 'undefined') {
+        alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.');
+        return;
+      }
+      const all = getEnrichedPromoContacts();
+      const list = onlyFiltered ? all.filter(matchesPromoSegmentFilters) : all;
+      if (!list.length) {
+        alert('Δεν υπάρχουν επαφές για εξαγωγή με αυτά τα φίλτρα.');
+        return;
+      }
+
+      const catLabelMap = {};
+      PROMO_FIELD_CATEGORIES.forEach(cat => {
+        catLabelMap[cat.id] = cat.label.replace(/^[^\s]+\s*/, '');
+      });
+
+      const rows = list.map((c, idx) => {
+        const em = (c.email || '').trim().toLowerCase();
+        const emailStatus = !em ? 'Χωρίς Email' : (unsubscribedEmails.has(em) ? 'Unsubscribed' : 'Ενεργό');
+        return {
+          'Α/Α': idx + 1,
+          'Ονοματεπώνυμο': c.name || '',
+          'Email': c.email || '',
+          'Κινητό': c.phoneRaw || '',
+          'Κινητό (Viber)': c.phoneViber || '',
+          'Ίδρυμα': c.institution || '',
+          'Τμήμα / Σχολή': c.department || '',
+          'Κατηγορία Σπουδών': catLabelMap[c.fieldCategory] || c.fieldCategory || '',
+          'Ιστορικό Μαθημάτων': c.hasHadLesson ? 'Έχει κάνει μάθημα' : 'Ποτέ μάθημα',
+          'Unistudents': c.isUnistudents ? 'ΝΑΙ' : 'ΟΧΙ',
+          'Πηγή Εγγραφής': c.source === 'student' ? 'Εγγεγραμμένος Φοιτητής' : 'Ενδιαφερόμενος (Lead)',
+          'Κατάσταση Email': emailStatus
+        };
+      });
+
+      const withEmail = list.filter(c => c.email && c.email.includes('@')).length;
+      const activeEmail = list.filter(c => c.email && c.email.includes('@') && !unsubscribedEmails.has(c.email)).length;
+      const withPhone = list.filter(c => c.phoneViber).length;
+      const hadLesson = list.filter(c => c.hasHadLesson).length;
+      const neverLesson = list.length - hadLesson;
+      const uniCnt = list.filter(c => c.isUnistudents).length;
+
+      const summaryRows = [
+        { 'Μέγεθος / Κατηγορία': 'Σύνολο Επαφών', 'Πλήθος': list.length },
+        { 'Μέγεθος / Κατηγορία': 'Με Email', 'Πλήθος': withEmail },
+        { 'Μέγεθος / Κατηγορία': 'Ενεργά Email (όχι Unsubscribed)', 'Πλήθος': activeEmail },
+        { 'Μέγεθος / Κατηγορία': 'Με Κινητό (Viber)', 'Πλήθος': withPhone },
+        { 'Μέγεθος / Κατηγορία': 'Έχουν κάνει μάθημα', 'Πλήθος': hadLesson },
+        { 'Μέγεθος / Κατηγορία': 'Ποτέ μάθημα', 'Πλήθος': neverLesson },
+        { 'Μέγεθος / Κατηγορία': 'Από Unistudents', 'Πλήθος': uniCnt },
+        { 'Μέγεθος / Κατηγορία': 'Λοιπές Πηγές', 'Πλήθος': list.length - uniCnt },
+        { 'Μέγεθος / Κατηγορία': '', 'Πλήθος': '' },
+        { 'Μέγεθος / Κατηγορία': '--- ΑΝΑ ΚΑΤΗΓΟΡΙΑ ΣΠΟΥΔΩΝ ---', 'Πλήθος': '' }
+      ];
+
+      PROMO_FIELD_CATEGORIES.filter(x => x.id !== 'ALL').forEach(cat => {
+        const cnt = list.filter(c => c.fieldCategory === cat.id).length;
+        if (cnt > 0) {
+          summaryRows.push({
+            'Μέγεθος / Κατηγορία': catLabelMap[cat.id] || cat.id,
+            'Πλήθος': cnt
+          });
+        }
+      });
+
+      const wb = XLSX.utils.book_new();
+      const wsMain = XLSX.utils.json_to_sheet(rows);
+      wsMain['!cols'] = [
+        { wch: 6 }, { wch: 28 }, { wch: 30 }, { wch: 14 }, { wch: 16 },
+        { wch: 32 }, { wch: 34 }, { wch: 26 }, { wch: 20 }, { wch: 13 },
+        { wch: 24 }, { wch: 15 }
+      ];
+      XLSX.utils.book_append_sheet(wb, wsMain, 'Ενδιαφερόμενοι');
+
+      const wsSum = XLSX.utils.json_to_sheet(summaryRows);
+      wsSum['!cols'] = [{ wch: 34 }, { wch: 12 }];
+      XLSX.utils.book_append_sheet(wb, wsSum, 'Σύνοψη');
+
+      const today = new Date().toISOString().slice(0, 10);
+      const suffix = (onlyFiltered && (promoHubState.lessonHistoryFilter !== 'ALL' || promoHubState.unistudentsFilter !== 'ALL' || promoHubState.fieldCategoryFilter !== 'ALL' || promoHubState.departmentFilter !== 'ALL'))
+        ? '_FILTERED'
+        : '_ALL';
+      XLSX.writeFile(wb, `PROOSI_ENDIAFEROMENOI${suffix}_${today}.xlsx`);
+      showToast(`✓ Κατέβηκε το Excel με ${list.length} ενδιαφερόμενους!`);
+    }
+
     function renderAdminPromoTab(container) {
       const isViber = promoHubState.channel === 'viber';
       const allEnriched = getEnrichedPromoContacts();
@@ -9979,6 +10066,20 @@ Please consider the environment before printing this email.`;
       const filteredTotalByHistory = Object.values(catCounts).reduce((a, b) => a + b, 0);
 
       const hasActiveFilters = promoHubState.lessonHistoryFilter !== 'ALL' || promoHubState.unistudentsFilter !== 'ALL' || promoHubState.fieldCategoryFilter !== 'ALL' || promoHubState.departmentFilter !== 'ALL';
+      const filteredSegmentCount = allEnriched.filter(matchesPromoSegmentFilters).length;
+
+      const excelBtnsHtml = hasActiveFilters
+        ? `<div class="flex flex-wrap items-center gap-1.5">
+             <button type="button" onclick="exportPromoContactsExcel(true)" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+               📥 Excel Φιλτραρισμένοι (${filteredSegmentCount})
+             </button>
+             <button type="button" onclick="exportPromoContactsExcel(false)" class="px-3 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs active:scale-95 transition">
+               📥 Όλοι (${allEnriched.length})
+             </button>
+           </div>`
+        : `<button type="button" onclick="exportPromoContactsExcel(false)" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+             📥 Συγκεντρωτικό Excel (${allEnriched.length})
+           </button>`;
 
       const headerHtml = `
         <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
@@ -9987,13 +10088,16 @@ Please consider the environment before printing this email.`;
               <h2 class="text-lg font-extrabold text-slate-900">📣 Προώθηση &amp; Στοχευμένο Marketing</h2>
               <p class="text-xs text-slate-500">Διαχώρισε φοιτητές (έχουν κάνει μάθημα vs ποτέ, Unistudents vs λοιποί) και στόχευσε ανά κατηγορία σπουδών ή τμήμα σε <strong>Viber</strong> &amp; <strong>Email (BCC)</strong>.</p>
             </div>
-            <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
-              <button type="button" onclick="promoHubState.channel='viber'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${isViber ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
-                💜 Viber (Κινητά)
-              </button>
-              <button type="button" onclick="promoHubState.channel='email'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${!isViber ? 'bg-red-800 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
-                📧 Email (BCC)
-              </button>
+            <div class="flex flex-wrap items-center gap-2">
+              ${excelBtnsHtml}
+              <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs">
+                <button type="button" onclick="promoHubState.channel='viber'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${isViber ? 'bg-purple-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+                  💜 Viber (Κινητά)
+                </button>
+                <button type="button" onclick="promoHubState.channel='email'; render();" class="px-4 py-2 rounded-lg font-extrabold transition ${!isViber ? 'bg-red-800 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+                  📧 Email (BCC)
+                </button>
+              </div>
             </div>
           </div>
 
