@@ -1331,7 +1331,7 @@
     let paymentFilterCat = 'ALL';
     let activeDiaryStudentId = null;
     let tutorActiveSemFilter = 'CURRENT';
-    let tutorActiveStatusFilter = 'OK';
+    let tutorActiveStatusFilter = 'ALL';
     let tutorPendingSemFilter = 'ALL';
     let tutorPendingSearch = '';
     let tutorLogsPeriodFilter = 'CURRENT';
@@ -2552,9 +2552,9 @@
           const activeFilterBar = `
             <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-2">
               <select onchange="tutorActiveStatusFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
-                <option value="OK" ${tutorActiveStatusFilter === 'OK' ? 'selected' : ''}>Ενεργά Μαθήματα (OK)</option>
-                <option value="ΟΛΟΚΛΗΡΩΘΗΚΕ" ${tutorActiveStatusFilter === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' ? 'selected' : ''}>Ολοκληρωμένα (Ιστορικό)</option>
                 <option value="ALL" ${tutorActiveStatusFilter === 'ALL' ? 'selected' : ''}>Όλα (Ενεργά + Ολοκληρωμένα)</option>
+                <option value="OK" ${tutorActiveStatusFilter === 'OK' ? 'selected' : ''}>Μόνο Ενεργά Μαθήματα (OK)</option>
+                <option value="ΟΛΟΚΛΗΡΩΘΗΚΕ" ${tutorActiveStatusFilter === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' ? 'selected' : ''}>Μόνο Ολοκληρωμένα (Ιστορικό)</option>
               </select>
               <select onchange="tutorActiveSemFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                 ${buildPeriodOptionsHtml(tutorActiveSemFilter, true)}
@@ -2603,6 +2603,9 @@
             const pkgHrs = Number(first.package_hours || 0);
             const expHrs = Number(first.expected_hours || 0);
             const nextStr = formatNextLesson(first.next_lesson_at);
+            const isCompletedG = first.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ';
+            const targetGCheck = pkgHrs > 0 ? pkgHrs : expHrs;
+            const reachedTargetG = !isCompletedG && targetGCheck > 0 && hrs >= targetGCheck;
 
             const membersHtml = members.map(m => {
               const s = m.students || {};
@@ -2622,11 +2625,20 @@
             }).join('');
 
             return `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-red-200 space-y-3">
+              <div class="${isCompletedG ? 'bg-emerald-50/80 border-2 border-emerald-500 ring-2 ring-emerald-200/70' : (reachedTargetG ? 'bg-amber-50/40 border-2 border-amber-400' : 'bg-white border-2 border-red-200')} rounded-2xl p-4 shadow-sm space-y-3 transition">
+                ${isCompletedG ? `
+                  <div class="flex items-center justify-between gap-2 bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-xs">
+                    <span>✅ ΟΛΟΚΛΗΡΩΜΕΝΟ ΤΜΗΜΑ</span>
+                    <span class="text-[10px] font-semibold text-emerald-100">Πάτα «Επαναφορά στα Ενεργά» για έξτρα ώρες</span>
+                  </div>` : (reachedTargetG ? `
+                  <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-100 border border-amber-300 text-amber-950 px-3 py-2 rounded-xl text-xs font-bold">
+                    <span>🎯 Συμπληρώθηκαν οι προβλεπόμενες ώρες (${hrs}/${targetGCheck} ώρ.)! Ολοκληρώθηκε το τμήμα;</span>
+                    <button type="button" onclick="completeGroup('${gid}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] shadow-xs shrink-0">✓ Δήλωση Ολοκλήρωσης</button>
+                  </div>` : '')}
                 <div class="flex justify-between items-start gap-2">
                   <div>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-800 text-white">👥 ΤΜΗΜΑ (${members.length} άτ.)</span>
+                      <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${isCompletedG ? 'bg-emerald-700 text-white' : 'bg-red-800 text-white'}">👥 ΤΜΗΜΑ (${members.length} άτ.)</span>
                       <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">${first.lesson_type || 'ΤΜΗΜΑ'}</span>
                       ${renderSemesterBadge(getRecordSemester(first), 'sm')}
                     </div>
@@ -2687,14 +2699,18 @@
 
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button onclick="openHoursModal('${first.id}', '${gid}')" class="flex-1 min-w-[160px] bg-red-800 text-white py-2.5 rounded-xl font-semibold text-sm active:scale-95 transition">
-                    + Προσθήκη Ωρών Τμήματος
+                    ${isCompletedG ? '+ Έξτρα Ώρες & Επαναφορά' : '+ Προσθήκη Ωρών Τμήματος'}
                   </button>
                   <button onclick="openManageHoursModal('${first.id}', '${gid}')" class="px-3 py-2.5 rounded-xl bg-white text-slate-800 text-xs font-bold border border-slate-300 hover:bg-slate-50">
                     ✏️ Ώρες
                   </button>
-                  <button onclick="completeGroup('${gid}')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-medium border border-slate-200">
-                    Ολοκλήρωση
-                  </button>
+                  ${isCompletedG
+                    ? `<button onclick="reopenGroup('${gid}')" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold border border-emerald-700 shadow-xs">
+                         ✅ Ολοκληρώθηκε (Επαναφορά)
+                       </button>`
+                    : `<button onclick="completeGroup('${gid}')" class="px-3.5 py-2.5 rounded-xl ${reachedTargetG ? 'bg-emerald-600 text-white font-bold border-emerald-700' : 'bg-slate-100 text-slate-700 font-medium border-slate-200'} text-sm border">
+                         Ολοκλήρωση
+                       </button>`}
                   ${isAdminUser ? `<button onclick="cancelGroup('${gid}')" class="px-3 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200 hover:bg-rose-100">Ακύρωση</button>` : ''}
                 </div>
               </div>`;
@@ -2708,6 +2724,9 @@
             const isPkg = pkgHrs > 0;
             const remaining = +(pkgHrs - hrs).toFixed(2);
             const nextStr = formatNextLesson(r.next_lesson_at);
+            const isCompletedS = r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ';
+            const targetSCheck = isPkg ? pkgHrs : expHrs;
+            const reachedTargetS = !isCompletedS && targetSCheck > 0 && hrs >= targetSCheck;
 
             const hoursBadge = isPkg
               ? `<div class="text-base font-extrabold ${remaining <= 0 ? 'text-red-600' : 'text-red-800'}">${hrs} / ${pkgHrs} ώρ.</div>
@@ -2721,11 +2740,20 @@
                      <div class="text-[10px] text-slate-400">Σύνολο</div>`);
 
             return `
-              <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+              <div class="${isCompletedS ? 'bg-emerald-50/80 border-2 border-emerald-500 ring-2 ring-emerald-200/70' : (reachedTargetS ? 'bg-amber-50/40 border-2 border-amber-400' : 'bg-white border border-slate-200')} rounded-2xl p-4 shadow-sm space-y-3 transition">
+                ${isCompletedS ? `
+                  <div class="flex items-center justify-between gap-2 bg-emerald-600 text-white px-3 py-1.5 rounded-xl text-xs font-extrabold shadow-xs">
+                    <span>✅ ΟΛΟΚΛΗΡΩΜΕΝΟ ΜΑΘΗΜΑ</span>
+                    <span class="text-[10px] font-semibold text-emerald-100">Πάτα «Επαναφορά» ή «+ Έξτρα Ώρες» αν συνεχίσετε</span>
+                  </div>` : (reachedTargetS ? `
+                  <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-100 border border-amber-300 text-amber-950 px-3 py-2 rounded-xl text-xs font-bold">
+                    <span>🎯 Έφτασες τις προβλεπόμενες ώρες (${hrs}/${targetSCheck} ώρ.)! Ολοκληρώθηκε το μάθημα;</span>
+                    <button type="button" onclick="completeRequest('${r.id}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] shadow-xs shrink-0">✓ Δήλωση Ολοκλήρωσης</button>
+                  </div>` : '')}
                 <div class="flex justify-between items-start gap-2">
                   <div>
                     <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="text-xs font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-800">${r.lesson_type || 'ΙΔΙΑΙΤΕΡΟ ΜΑΘΗΜΑ'}</span>
+                      <span class="text-xs font-semibold px-2 py-0.5 rounded-full ${isCompletedS ? 'bg-emerald-700 text-white' : 'bg-red-50 text-red-800'}">${r.lesson_type || 'ΙΔΙΑΙΤΕΡΟ ΜΑΘΗΜΑ'}</span>
                       ${renderSemesterBadge(getRecordSemester(r), 'sm')}
                       ${r.is_unistudents ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700">UNISTUDENTS</span>` : ''}
                     </div>
@@ -2775,14 +2803,18 @@
 
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button onclick="openHoursModal('${r.id}')" class="flex-1 min-w-[150px] bg-red-800 text-white py-2.5 rounded-xl font-semibold text-sm active:scale-95 transition">
-                    + Προσθήκη Ωρών
+                    ${isCompletedS ? '+ Έξτρα Ώρες & Επαναφορά' : '+ Προσθήκη Ωρών'}
                   </button>
                   <button onclick="openManageHoursModal('${r.id}')" class="px-3 py-2.5 rounded-xl bg-white text-slate-800 text-xs font-bold border border-slate-300 hover:bg-slate-50">
                     ✏️ Ώρες
                   </button>
-                  <button onclick="completeRequest('${r.id}')" class="px-3.5 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-sm font-medium border border-slate-200">
-                    Ολοκλήρωση
-                  </button>
+                  ${isCompletedS
+                    ? `<button onclick="reopenRequest('${r.id}')" class="px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold border border-emerald-700 shadow-xs">
+                         ✅ Ολοκληρώθηκε (Επαναφορά)
+                       </button>`
+                    : `<button onclick="completeRequest('${r.id}')" class="px-3.5 py-2.5 rounded-xl ${reachedTargetS ? 'bg-emerald-600 text-white font-bold border-emerald-700' : 'bg-slate-100 text-slate-700 font-medium border-slate-200'} text-sm border">
+                         Ολοκλήρωση
+                       </button>`}
                   ${isAdminUser ? `<button onclick="cancelRequest('${r.id}')" class="px-3 py-2.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold border border-rose-200 hover:bg-rose-100">Ακύρωση</button>` : ''}
                 </div>
               </div>`;
@@ -3279,7 +3311,7 @@
               : r.status === 'ΕΚΚΡΕΜΕΣ'
                 ? 'bg-amber-50 text-amber-700 border-amber-200'
                 : r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'
-                  ? 'bg-blue-50 text-blue-700 border-blue-200'
+                  ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
                   : (r.status === 'ΑΡΝΗΣΗ' || r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ')
                     ? 'bg-rose-50 text-rose-800 border-rose-200'
                     : 'bg-slate-100 text-slate-500 border-slate-200';
@@ -3311,8 +3343,9 @@
               ? `<div class="font-bold text-slate-800">${r.student_comments.trim()}</div>`
               : '<span class="text-slate-300 italic text-[10px]">—</span>';
 
+            const isDoneRow = r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ';
             return `
-              <tr class="hover:bg-slate-50/80 align-middle text-center ${alarm ? 'bg-red-50/40' : ''}">
+              <tr class="align-middle text-center ${isDoneRow ? 'bg-emerald-100/80 hover:bg-emerald-100 font-medium' : (alarm ? 'bg-red-50/40 hover:bg-slate-50/80' : 'hover:bg-slate-50/80')}">
                 <td class="border border-slate-200 px-2 py-2 font-extrabold text-slate-600 whitespace-nowrap">
                   <div>#${r.request_number || '—'}</div>
                   <div class="flex justify-center gap-1 mt-1">
@@ -3324,7 +3357,7 @@
                   </div>
                 </td>
                 <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
-                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-full border ${statusCls}">${r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ' ? 'ΑΡΝΗΣΗ' : r.status}</span>
+                  <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${statusCls}">${r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' ? '✅ ΟΛΟΚΛΗΡΩΘΗΚΕ' : (r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ' ? 'ΑΡΝΗΣΗ' : r.status)}</span>
                   ${pendingBadge}
                 </td>
                 <td class="border border-slate-200 px-2.5 py-2 text-[10px] leading-snug break-words min-w-[180px] max-w-[260px]">
@@ -5089,7 +5122,7 @@ ${sig}`;
       if (!r) return;
 
       const groupMembers = activeHoursGroupId
-        ? requests.filter(x => x.group_id === activeHoursGroupId && x.status === 'OK')
+        ? requests.filter(x => x.group_id === activeHoursGroupId && (x.status === 'OK' || x.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
         : [r];
 
       document.getElementById('mRequestId').value = r.id;
@@ -5211,7 +5244,7 @@ ${sig}`;
       const contentTxt = document.getElementById('mContent').value.trim();
 
       const targets = activeHoursGroupId
-        ? requests.filter(x => x.group_id === activeHoursGroupId && x.status === 'OK')
+        ? requests.filter(x => x.group_id === activeHoursGroupId && (x.status === 'OK' || x.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
         : [primaryReq];
 
       const tRatePerStudent = getTutorHourlyForGroup(numStudents);
@@ -5259,11 +5292,16 @@ ${sig}`;
       const { error } = await db.from('lesson_logs').insert(payloads);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
 
-      // Ενημέρωση Επόμενου Μαθήματος στα αντίστοιχα requests
+      // Ενημέρωση Επόμενου Μαθήματος & επαναφορά στα Ενεργά (OK) αν ήταν Ολοκληρωμένο
       const targetIds = targets.map(t => t.id);
-      await db.from('requests').update({
+      const hadCompleted = targets.some(t => t.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ');
+      const reqUpdatePayload = {
         next_lesson_at: nextNotSet ? null : nextLessonAt
-      }).in('id', targetIds);
+      };
+      if (hadCompleted) {
+        reqUpdatePayload.status = 'OK';
+      }
+      await db.from('requests').update(reqUpdatePayload).in('id', targetIds);
       const actorName = tutors.find(t => t.id === currentTutorId)?.short_name || 'Καθηγητής';
       const targetDesc = payloads.length > 1
         ? `Τμήμα ${primaryReq.group_name || primaryReq.course_title_snapshot} (${payloads.length} φοιτητές)`
@@ -5288,8 +5326,30 @@ ${sig}`;
       await loadAllData();
       render();
 
+      // Έλεγχος αν έφτασε ή ξεπέρασε τις προβλεπόμενες ώρες μετά την καταχώριση
+      const updatedReq = requests.find(x => x.id === primaryReq.id);
+      const totalUsedNow = getUsedHoursForRequest(primaryReq.id);
+      const targetGoal = Number(updatedReq?.package_hours || 0) > 0
+        ? Number(updatedReq.package_hours)
+        : Number(updatedReq?.expected_hours || 0);
+      const justReachedGoal = !wasLmCancel && updatedReq && updatedReq.status === 'OK' && targetGoal > 0 && totalUsedNow >= targetGoal;
+
       if (!wasLmCancel) {
         openPostLessonEmailModal(emailCtx);
+      }
+
+      if (justReachedGoal) {
+        setTimeout(() => {
+          const label = activeHoursGroupId
+            ? `το τμήμα «${updatedReq.group_name || updatedReq.course_title_snapshot}»`
+            : `το μάθημα «${updatedReq.course_title_snapshot}» (${updatedReq.students?.last_name || ''} ${updatedReq.students?.first_name || ''})`;
+          if (confirm(`🎯 Έφτασες τις προβλεπόμενες ώρες (${totalUsedNow}/${targetGoal} ώρ.) για ${label}!
+
+Ολοκληρώθηκε το μάθημα ώστε να δηλωθεί ως ΟΛΟΚΛΗΡΩΜΕΝΟ;`)) {
+            if (updatedReq.group_id) completeGroup(updatedReq.group_id);
+            else completeRequest(updatedReq.id);
+          }
+        }, 250);
       }
     }
 
@@ -6056,6 +6116,28 @@ Please consider the environment before printing this email.`;
       const revMeta = JSON.stringify({ studentId: firstSid, courseTitle: cTitle });
       await logNotification('COMPLETE_LESSON', `${actorCg} ολοκλήρωσε τμήμα`, `${gComp?.group_name || cTitle} (${gMembers.length} άτ.) • Αποστολή μηνύματος αξιολόγησης\n__REVIEW_JSON__:${revMeta}`);
       showToast('Το τμήμα ολοκληρώθηκε!');
+      await loadAllData();
+      render();
+    }
+
+    async function reopenRequest(reqId) {
+      if (!confirm('Να αφαιρεθεί η σήμανση ολοκλήρωσης και να επανέλθει το μάθημα στα Ενεργά (OK);')) return;
+      const { error } = await db.from('requests')
+        .update({ status: 'OK' })
+        .eq('id', reqId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      showToast('Το μάθημα επανήλθε στα Ενεργά!');
+      await loadAllData();
+      render();
+    }
+
+    async function reopenGroup(groupId) {
+      if (!confirm('Να αφαιρεθεί η σήμανση ολοκλήρωσης και να επανέλθει όλο το τμήμα στα Ενεργά (OK);')) return;
+      const { error } = await db.from('requests')
+        .update({ status: 'OK' })
+        .eq('group_id', groupId);
+      if (error) { alert('Σφάλμα: ' + error.message); return; }
+      showToast('Το τμήμα επανήλθε στα Ενεργά!');
       await loadAllData();
       render();
     }
