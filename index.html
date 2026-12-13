@@ -7689,9 +7689,14 @@ ${p.receipt_url}
 2104446072, 2130461847, 6972411226
 info@proosistem.gr | www.proosistem.gr`;
 
-      copyTextToClipboard(body, '✓ Το κείμενο & ο σύνδεσμος απόδειξης αντιγράφηκαν! Ανοίγει το Email...');
-      const url = `mailto:${encodeURIComponent(p.students.email.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-      window.open(url, '_blank');
+      copyTextToClipboard(body, '✓ Το κείμενο & ο σύνδεσμος απόδειξης αντιγράφηκαν! Ανοίγει το Outlook...');
+      const mailtoUrl = `mailto:${encodeURIComponent(p.students.email.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      const a = document.createElement('a');
+      a.href = mailtoUrl;
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
     }
 
     // --- ΕΞΑΓΩΓΗ EXCEL & BACKUP ---
