@@ -3730,7 +3730,7 @@
             const receiptLinks = (p.type === 'STUDENT_PAYMENT' && p.receipt_url)
               ? `<div class="flex items-center gap-2 mt-1 flex-wrap">
                    <a href="${p.receipt_url}" target="_blank" class="text-[11px] font-bold text-blue-700 underline">📎 Προβολή Απόδειξης</a>
-                   ${p.students?.email ? `<button onclick="emailStudentReceipt('${p.id}', this)" class="text-[11px] font-bold text-emerald-700 underline">✉️ Πρόχειρο στο Gmail</button>` : ''}
+                   ${p.students?.email ? `<button onclick="emailStudentReceipt('${p.id}', this)" class="text-[11px] font-bold text-emerald-700 underline">✉️ Αποστολή Email Απόδειξης</button>` : ''}
                  </div>`
               : (p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΜΕ ΑΠΟΔΕΙΞΗ'
                   ? `<div class="mt-1">
@@ -7670,37 +7670,28 @@ Please consider the environment before printing this email.`;
       const rawFirst = (p.students.first_name || p.students.last_name || '').trim();
       const niceName = rawFirst
         ? rawFirst.charAt(0).toUpperCase() + rawFirst.slice(1).toLowerCase()
-        : 'Καλησπέρα';
+        : '';
 
-      const prevText = btnEl ? btnEl.textContent : '';
-      if (btnEl) {
-        btnEl.textContent = '⏳ Δημιουργία...';
-        btnEl.disabled = true;
-      }
+      const subject = `Απόδειξη Πληρωμής (${p.payment_date || ''}) — ΠΡΟΩΣΗ STEM`;
+      const body =
+`Καλησπέρα${niceName ? ' ' + niceName : ''},
 
-      try {
-        const { data, error } = await db.functions.invoke('create-receipt-draft', {
-          body: {
-            to: p.students.email.trim(),
-            studentName: niceName,
-            paymentDate: p.payment_date || '',
-            amount: p.amount,
-            receiptUrl: p.receipt_url
-          }
-        });
+Σας αποστέλλουμε την απόδειξη για την πληρωμή σας ποσού ${p.amount}€ (${p.payment_date || ''}).
 
-        if (error || data?.error) {
-          throw new Error(error?.message || data?.error || 'Άγνωστο σφάλμα');
-        }
-        showToast('✓ Το email με συνημμένη την απόδειξη αποθηκεύτηκε στα Πρόχειρα του Gmail!');
-      } catch (err) {
-        alert('Σφάλμα δημιουργίας προχείρου στο Gmail:\n' + err.message + '\n\nΒεβαιώσου ότι έχεις ανεβάσει το Edge Function (create-receipt-draft) και τα Gmail Secrets στο Supabase.');
-      } finally {
-        if (btnEl) {
-          btnEl.textContent = prevText || '✉️ Πρόχειρο στο Gmail';
-          btnEl.disabled = false;
-        }
-      }
+Μπορείτε να δείτε / κατεβάσετε την απόδειξη εδώ:
+${p.receipt_url}
+
+Στη διάθεσή σας για οποιαδήποτε διευκρίνιση.
+
+Με εκτίμηση,
+Η Ομάδα της Πρόωσης STEM
+Παπαστράτου 67, Πειραιάς 185 45
+2104446072, 2130461847, 6972411226
+info@proosistem.gr | www.proosistem.gr`;
+
+      copyTextToClipboard(body, '✓ Το κείμενο & ο σύνδεσμος απόδειξης αντιγράφηκαν! Ανοίγει το Email...');
+      const url = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(p.students.email.trim())}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+      window.open(url, '_blank');
     }
 
     // --- ΕΞΑΓΩΓΗ EXCEL & BACKUP ---
