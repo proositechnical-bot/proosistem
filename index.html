@@ -4428,7 +4428,7 @@
               </div>` : (n.type === 'NO_CONTACT' && n.reqId ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 <button onclick="sendRequestMessage('${n.reqId}', true)" class="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">💜 Αποστολή KIND REMINDER</button>
-              </div>` : '')));
+              </div>` : ''))));
             return `
             <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-start gap-3">
               <div class="space-y-1 min-w-0">
@@ -5340,14 +5340,16 @@ ${sig}`;
 
       if (justReachedGoal) {
         setTimeout(() => {
-          const label = activeHoursGroupId
-            ? `το τμήμα «${updatedReq.group_name || updatedReq.course_title_snapshot}»`
-            : `το μάθημα «${updatedReq.course_title_snapshot}» (${updatedReq.students?.last_name || ''} ${updatedReq.students?.first_name || ''})`;
-          if (confirm(`🎯 Έφτασες τις προβλεπόμενες ώρες (${totalUsedNow}/${targetGoal} ώρ.) για ${label}!\n\nΟλοκληρώθηκε το μάθημα ώστε να δηλωθεί ως ΟΛΟΚΛΗΡΩΜΕΝΟ;`)) {
-            if (updatedReq.group_id) completeGroup(updatedReq.group_id);
+          const isGrpGoal = Boolean(updatedReq.group_id);
+          const label = isGrpGoal
+            ? 'το τμήμα «' + (updatedReq.group_name || updatedReq.course_title_snapshot) + '»'
+            : 'το μάθημα «' + updatedReq.course_title_snapshot + '» (' + (updatedReq.students?.last_name || '') + ' ' + (updatedReq.students?.first_name || '') + ')';
+          const msg = '🎯 Έφτασες τις προβλεπόμενες ώρες (' + totalUsedNow + '/' + targetGoal + ' ώρ.) για ' + label + '!\n\nΟλοκληρώθηκε το μάθημα ώστε να δηλωθεί ως ΟΛΟΚΛΗΡΩΜΕΝΟ;';
+          if (window.confirm(msg)) {
+            if (isGrpGoal) completeGroup(updatedReq.group_id);
             else completeRequest(updatedReq.id);
           }
-        }, 250);
+        }, 300);
       }
     }
 
