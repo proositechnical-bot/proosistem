@@ -2936,6 +2936,13 @@
         else if (currentTab === 'logs') {
           const periodLogs = myLogs.filter(l => matchesPeriod(l, tutorLogsPeriodFilter));
           const periodPays = myPayments.filter(p => matchesPeriod(p, tutorLogsPeriodFilter));
+          const isCurSemLogs = tutorLogsPeriodFilter === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
+          const periodReqsTutor = myReqs.filter(r =>
+            matchesPeriod(r, tutorLogsPeriodFilter) || (isCurSemLogs && getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ'))
+          );
+          const activeReqsCount = periodReqsTutor.filter(r => r.status === 'OK').length;
+          const completedReqsCount = periodReqsTutor.filter(r => r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').length;
+          const implementedReqsCount = activeReqsCount + completedReqsCount;
 
           const totalHrs = +periodLogs.reduce((s, l) => s + Number(l.hours || 0), 0).toFixed(2);
           const totalEarned = +periodLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
@@ -2950,7 +2957,7 @@
                 ${buildPeriodOptionsHtml(tutorLogsPeriodFilter, true)}
               </select>
             </div>
-            <div class="bg-red-800 text-white rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="bg-red-800 text-white rounded-2xl p-4 grid grid-cols-2 sm:grid-cols-5 gap-3">
               <div>
                 <p class="text-[11px] text-red-200">Ώρες Περιόδου</p>
                 <p class="text-xl font-extrabold">${totalHrs} ώρ.</p>
@@ -2967,6 +2974,11 @@
                 <p class="text-[11px] text-red-200">Υπόλοιπο προς Πίστωση</p>
                 <p class="text-xl font-extrabold">${unpaidAll} €</p>
                 ${tutorLogsPeriodFilter !== 'ALL' ? `<p class="text-[10px] text-red-200">Διαφορά περιόδου: ${unpaidPeriod}€</p>` : ''}
+              </div>
+              <div class="col-span-2 sm:col-span-1 border-t sm:border-t-0 sm:border-l border-red-700/70 pt-2 sm:pt-0 sm:pl-3">
+                <p class="text-[11px] text-red-200">Αιτήματα Περιόδου</p>
+                <p class="text-xl font-extrabold">${implementedReqsCount} <span class="text-xs font-semibold text-red-200">υλοπ.</span></p>
+                <p class="text-[10px] text-red-100">Ενεργά: <strong>${activeReqsCount}</strong> • Ολοκλ.: <strong>${completedReqsCount}</strong></p>
               </div>
             </div>
             ${(() => {
@@ -3511,10 +3523,16 @@
           const hourlyTurnover = periodLogs.reduce((s, l) => s + Number(l.total_charge || 0), 0);
           const periodTurnover = +(upfrontTurnover + hourlyTurnover).toFixed(2);
 
-          const allWithBal = students.map(s => ({ ...s, bal: getStudentBalance(s) }));
+          const allWithBal = students.map(s => {
+            const bal = getStudentBalance(s);
+            const curHrsBal = getStudentBalanceCurrentHours(s);
+            const prepaidPkgDebt = bal > 0 ? +Math.min(bal, Math.max(0, +(bal - curHrsBal).toFixed(2))).toFixed(2) : 0;
+            return { ...s, bal, prepaidPkgDebt };
+          });
           const studentDebts = allWithBal.filter(s => s.bal > 0);
           const studentKavas = allWithBal.filter(s => s.bal < 0);
           const totalStudentDebt = +studentDebts.reduce((s, x) => s + x.bal, 0).toFixed(2);
+          const totalPrepaidPkgDebt = +studentDebts.reduce((s, x) => s + x.prepaidPkgDebt, 0).toFixed(2);
 
           const tutorOwed = tutors.map(t => ({ ...t, bal: getTutorBalance(t.id) })).filter(t => t.bal > 0);
           const totalTutorOwed = +tutorOwed.reduce((s, x) => s + x.bal, 0).toFixed(2);
@@ -3531,15 +3549,21 @@
 
           const debtsCard = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
-              <div class="flex justify-between items-center">
-                <h3 class="font-bold text-sm text-slate-800">Οφειλές Φοιτητών</h3>
-                <span class="text-xs font-extrabold text-amber-600">${totalStudentDebt} €</span>
+              <div class="flex justify-between items-start gap-2">
+                <div>
+                  <h3 class="font-bold text-sm text-slate-800">Οφειλές Φοιτητών</h3>
+                  ${totalPrepaidPkgDebt > 0 ? `<p class="text-[11px] font-semibold text-indigo-700 mt-0.5">📦 Εκ των οποίων προπληρωμή πακέτων: <strong>${totalPrepaidPkgDebt} €</strong></p>` : ''}
+                </div>
+                <span class="text-xs font-extrabold text-amber-600 shrink-0">${totalStudentDebt} €</span>
               </div>
               ${studentDebts.length ? studentDebts.map(s => `
                 <div class="flex justify-between items-center py-2 border-b last:border-0 border-slate-100 gap-2">
                   <div>
                     <p class="font-bold text-sm">${s.last_name} ${s.first_name}</p>
-                    ${s.phone ? `<a href="tel:${s.phone}" class="text-xs text-red-700 underline">📞 ${s.phone}</a>` : ''}
+                    <div class="flex items-center gap-2 flex-wrap">
+                      ${s.phone ? `<a href="tel:${s.phone}" class="text-xs text-red-700 underline">📞 ${s.phone}</a>` : ''}
+                      ${s.prepaidPkgDebt > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">📦 Προπληρ. πακέτου: ${s.prepaidPkgDebt}€</span>` : ''}
+                    </div>
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <span class="font-extrabold text-amber-600 text-sm">${s.bal}€</span>
@@ -4550,21 +4574,40 @@
                   }
                   adminStarts.push(r);
                 });
+              const sentMapAdmin = getStartEmailSentMap();
               const startsAdminHtml = `
                 <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
                   <div class="flex justify-between items-center">
                     <h3 class="font-bold text-sm text-indigo-900">🚀 Ημερομηνίες Έναρξης Μαθημάτων (${adminStarts.length})</h3>
                   </div>
-                  ${adminStarts.length ? `<div class="space-y-1.5 max-h-96 overflow-y-auto pr-1">` + adminStarts.map(r => {
-                    const membersCount = r.group_id ? requests.filter(m => m.group_id === r.group_id && (m.status === 'OK' || m.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')).length : 1;
+                  ${adminStarts.length ? `<div class="space-y-2 max-h-[28rem] overflow-y-auto pr-1">` + adminStarts.map(r => {
+                    const groupMembers = r.group_id
+                      ? requests.filter(m => m.group_id === r.group_id && (m.status === 'OK' || m.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
+                      : [r];
                     const title = r.group_id
-                      ? `👥 ${r.group_name || r.course_title_snapshot} (${membersCount} άτ.)`
+                      ? `👥 ${r.group_name || r.course_title_snapshot} (${groupMembers.length} άτ.)`
                       : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
                     const statusBadge = r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'
                       ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">ΟΛΟΚΛΗΡ.</span>'
                       : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ΕΝΕΡΓΟ</span>';
+
+                    const emailBtnsHtml = r.group_id
+                      ? `<div class="flex flex-wrap gap-1.5 pt-1.5 border-t border-indigo-100/80">
+                          ${groupMembers.map(m => {
+                            const isSent = Boolean(sentMapAdmin[`REQ_${m.id}`]);
+                            const stLabel = `${m.students?.last_name || ''} ${m.students?.first_name || ''}`.trim() || 'Φοιτητής';
+                            return `<button onclick="createRequestStartGmailDraft('${m.id}', this)" class="px-2 py-1 rounded-lg text-[10px] font-bold transition active:scale-95 ${isSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-red-800 hover:bg-red-700 text-white shadow-2xs'}" title="Αποστολή Email Έναρξης Συνεργασίας στον/στην ${stLabel}">${isSent ? '✅' : '✉️'} ${stLabel}</button>`;
+                          }).join('')}
+                        </div>`
+                      : (() => {
+                          const isSent = Boolean(sentMapAdmin[`REQ_${r.id}`]);
+                          return `<div class="pt-1.5 border-t border-indigo-100/80">
+                            <button onclick="createRequestStartGmailDraft('${r.id}', this)" class="px-2.5 py-1 rounded-lg text-[10px] font-bold transition active:scale-95 ${isSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-red-800 hover:bg-red-700 text-white shadow-2xs'}">${isSent ? '✅ Εστάλη Έναρξη (Αποστολή ξανά)' : '✉️ Email Έναρξης Συνεργασίας'}</button>
+                          </div>`;
+                        })();
+
                     return `
-                      <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-2.5 flex justify-between items-center gap-2 text-xs">
+                      <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-2.5 space-y-1.5 text-xs">
                         <div class="min-w-0">
                           <div class="flex items-center gap-1.5 flex-wrap">
                             <span class="font-extrabold text-indigo-900">▶ ${r.start_date}</span>
@@ -4573,6 +4616,7 @@
                           </div>
                           <p class="font-bold text-slate-900 truncate mt-0.5">${title}</p>
                         </div>
+                        ${emailBtnsHtml}
                       </div>`;
                   }).join('') + `</div>` : '<p class="text-xs text-slate-400 py-4 text-center">Δεν υπάρχουν καταγεγραμμένες ενάρξεις.</p>'}
                 </div>`;
@@ -5841,9 +5885,6 @@ Please consider the environment before printing this email.`;
         `--\nΜε εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
 
       markStartEmailSent(`REQ_${reqId}`);
-      if (r.group_id) {
-        requests.filter(m => m.group_id === r.group_id).forEach(m => markStartEmailSent(`REQ_${m.id}`));
-      }
 
       copyTextToClipboard(fbBody, '✓ Αντιγράφηκε & ανοίγει το Email! (Θυμήσου να επισυνάψεις την Τιμολογιακή Πολιτική)');
       const ccParam = tutorEmail ? `&cc=${encodeURIComponent(tutorEmail)}` : '';
@@ -10904,8 +10945,9 @@ Please consider the environment before printing this email.`;
     let reviewsTabState = {
       filter: 'ALL', // 'ALL' | 'COMPLAINTS' | 'GOOGLE' | 'PENDING' | 'REMINDERS'
       periodFilter: 'CURRENT',
-      studentScope: 'ACTIVE_PERIOD', // 'ACTIVE_PERIOD' | 'ALL' | 'MANUAL'
+      studentScope: 'COMPLETED_PERIOD', // 'COMPLETED_PERIOD' | 'ACTIVE_PERIOD' | 'ALL' | 'MANUAL'
       selectedStudentId: '',
+      selectedCompletedReqId: '',
       studentSearch: '',
       manualName: '',
       manualEmail: '',
@@ -10919,14 +10961,33 @@ Please consider the environment before printing this email.`;
       editingKind: 'invite' // 'invite' | 'reminder'
     };
 
-    function getSubmittedReviewForContact(studentId, emailRaw) {
+    function getSubmittedReviewForContact(studentId, emailRaw, courseTitle = '') {
       const em = String(emailRaw || '').trim().toLowerCase();
-      return studentReviews.find(r =>
-        Boolean(r.submitted_at && r.rating) && (
-          (studentId && r.student_id === studentId) ||
-          (em && String(r.student_email || '').trim().toLowerCase() === em)
+      const normCourse = String(courseTitle || '').trim().toUpperCase();
+      return studentReviews.find(r => {
+        if (!r.submitted_at || !r.rating) return false;
+        const samePerson = (studentId && r.student_id === studentId) ||
+          (em && String(r.student_email || '').trim().toLowerCase() === em);
+        if (!samePerson) return false;
+        if (normCourse) {
+          return String(r.course_title || '').trim().toUpperCase() === normCourse;
+        }
+        return true;
+      }) || null;
+    }
+
+    function getCompletedRequestsForPeriod(periodVal) {
+      const isCurSem = periodVal === ('SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10)));
+      return requests
+        .filter(r =>
+          r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' &&
+          (matchesPeriod(r, periodVal) || (isCurSem && getRecordSemester(r).startsWith('ΚΑΤΑΤΑΚΤΗΡΙΕΣ')))
         )
-      ) || null;
+        .sort((a, b) => {
+          const na = `${a.students?.last_name || ''} ${a.students?.first_name || ''}`.trim();
+          const nb = `${b.students?.last_name || ''} ${b.students?.first_name || ''}`.trim();
+          return na.localeCompare(nb, 'el');
+        });
     }
 
     function getActiveStudentIdsForPeriod(periodVal) {
@@ -11009,9 +11070,9 @@ Please consider the environment before printing this email.`;
           alert('Συμπλήρωσε τουλάχιστον το Ονοματεπώνυμο.');
           return;
         }
-        const alreadyRev = getSubmittedReviewForContact(null, mEmail);
+        const alreadyRev = getSubmittedReviewForContact(null, mEmail, mCourse);
         if (alreadyRev) {
-          alert(`Ο/Η ${alreadyRev.student_name || mName} έχει ήδη υποβάλει κριτική (${alreadyRev.rating}/5★). Δεν επιτρέπεται νέα αποστολή.`);
+          alert(`Ο/Η ${alreadyRev.student_name || mName} έχει ήδη υποβάλει κριτική${mCourse ? ' για το μάθημα «' + mCourse + '»' : ''} (${alreadyRev.rating}/5★).`);
           return;
         }
         const token = generateReviewToken();
@@ -11028,6 +11089,33 @@ Please consider the environment before printing this email.`;
           channel_sent: channel,
           sent_at: new Date().toISOString()
         };
+      } else if (reviewsTabState.studentScope === 'COMPLETED_PERIOD') {
+        const reqObj = requests.find(r => r.id === reviewsTabState.selectedCompletedReqId);
+        if (!reqObj) {
+          alert('Επίλεξε πρώτα ένα ολοκληρωμένο μάθημα.');
+          return;
+        }
+        const st = students.find(s => s.id === reqObj.student_id) || reqObj.students || {};
+        const cTitle = (reqObj.course_title_snapshot || '').trim();
+        const alreadyRev = getSubmittedReviewForContact(reqObj.student_id, st.email, cTitle);
+        if (alreadyRev) {
+          alert(`Ο/Η ${st.last_name || ''} ${st.first_name || ''} έχει ήδη υποβάλει κριτική για το μάθημα «${cTitle}» (${alreadyRev.rating}/5★).`);
+          return;
+        }
+        const token = generateReviewToken();
+        firstNameForMsg = st.first_name || st.last_name || '';
+        payload = {
+          token,
+          student_id: reqObj.student_id || null,
+          student_name: `${st.last_name || ''} ${st.first_name || ''}`.trim(),
+          student_email: (st.email || '').trim().toLowerCase() || null,
+          student_phone: (st.phone || '').trim() || null,
+          tutor_id: reqObj.tutor_id || null,
+          tutor_name: reqObj.tutors?.short_name || reqObj.alt_tutor_name || null,
+          course_title: cTitle || null,
+          channel_sent: channel,
+          sent_at: new Date().toISOString()
+        };
       } else {
         const stId = reviewsTabState.selectedStudentId;
         const st = students.find(s => s.id === stId);
@@ -11036,14 +11124,16 @@ Please consider the environment before printing this email.`;
           return;
         }
 
-        const alreadyRev = getSubmittedReviewForContact(st.id, st.email);
+        const stReqs = requests.filter(r => r.student_id === st.id && (r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' || r.status === 'OK'));
+        const latestReq = stReqs[stReqs.length - 1] || requests.find(r => r.student_id === st.id) || null;
+        const cTitle = (latestReq?.course_title_snapshot || '').trim();
+
+        const alreadyRev = getSubmittedReviewForContact(st.id, st.email, cTitle);
         if (alreadyRev) {
-          alert(`Ο/Η ${st.last_name} ${st.first_name} έχει ήδη υποβάλει κριτική (${alreadyRev.rating}/5★). Δεν επιτρέπεται νέα αποστολή.`);
+          alert(`Ο/Η ${st.last_name} ${st.first_name} έχει ήδη υποβάλει κριτική${cTitle ? ' για το μάθημα «' + cTitle + '»' : ''} (${alreadyRev.rating}/5★).`);
           return;
         }
 
-        const stReqs = requests.filter(r => r.student_id === st.id && (r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ' || r.status === 'OK'));
-        const latestReq = stReqs[stReqs.length - 1] || requests.find(r => r.student_id === st.id) || null;
         const token = generateReviewToken();
         firstNameForMsg = st.first_name || st.last_name;
 
@@ -11055,7 +11145,7 @@ Please consider the environment before printing this email.`;
           student_phone: (st.phone || '').trim() || null,
           tutor_id: latestReq?.tutor_id || null,
           tutor_name: latestReq?.tutors?.short_name || latestReq?.alt_tutor_name || null,
-          course_title: latestReq?.course_title_snapshot || null,
+          course_title: cTitle || null,
           channel_sent: channel,
           sent_at: new Date().toISOString()
         };
@@ -11245,31 +11335,47 @@ Please consider the environment before printing this email.`;
         .map(([name, st]) => ({ name, avg: (st.sum / st.count).toFixed(2), count: st.count, complaints: st.complaints }))
         .sort((a, b) => Number(b.avg) - Number(a.avg));
 
-      // Φοιτητές για νέα πρόσκληση (Ενεργοί Περιόδου / Όλοι / Χειροκίνητος)
+      // Φοιτητές / Ολοκληρωμένα Μαθήματα για νέα πρόσκληση
       if (reviewsTabState.periodFilter === 'CURRENT') {
         reviewsTabState.periodFilter = 'SEM:' + inferSemesterFromDate(new Date().toISOString().slice(0, 10));
       }
+      const completedPeriodReqs = getCompletedRequestsForPeriod(reviewsTabState.periodFilter);
       const activePeriodIds = getActiveStudentIdsForPeriod(reviewsTabState.periodFilter);
       const activePeriodStudents = students.filter(s => activePeriodIds.has(s.id));
       const basePool = reviewsTabState.studentScope === 'ACTIVE_PERIOD' ? activePeriodStudents : students;
 
       const qSt = (reviewsTabState.studentSearch || '').trim().toLowerCase();
+      const eligibleCompletedReqs = completedPeriodReqs.filter(r => {
+        if (!qSt) return true;
+        const st = r.students || {};
+        return `${st.last_name || ''} ${st.first_name || ''} ${st.email || ''} ${r.course_title_snapshot || ''} ${r.tutors?.short_name || ''}`.toLowerCase().includes(qSt);
+      });
+      const selectableCompletedReqs = eligibleCompletedReqs.filter(r => !getSubmittedReviewForContact(r.student_id, r.students?.email, r.course_title_snapshot));
+      const curCompStillInPool = eligibleCompletedReqs.some(r => r.id === reviewsTabState.selectedCompletedReqId && !getSubmittedReviewForContact(r.student_id, r.students?.email, r.course_title_snapshot));
+      if (!curCompStillInPool) {
+        reviewsTabState.selectedCompletedReqId = selectableCompletedReqs.length ? selectableCompletedReqs[0].id : '';
+      }
+
       const eligibleStudents = basePool.filter(s => {
         if (!qSt) return true;
         return `${s.last_name || ''} ${s.first_name || ''} ${s.email || ''} ${s.phone || ''}`.toLowerCase().includes(qSt);
       });
-
       const selectableStudents = eligibleStudents.filter(s => !getSubmittedReviewForContact(s.id, s.email));
-      const curStillInPool = eligibleStudents.some(s => s.id === reviewsTabState.selectedStudentId && !getSubmittedReviewForContact(s.id, s.email));
+      const curStillInPool = eligibleStudents.some(s => s.id === reviewsTabState.selectedStudentId);
       if (!curStillInPool) {
-        reviewsTabState.selectedStudentId = selectableStudents.length ? selectableStudents[0].id : '';
+        reviewsTabState.selectedStudentId = selectableStudents.length ? selectableStudents[0].id : (eligibleStudents.length ? eligibleStudents[0].id : '');
       }
 
+      const selectedCompletedReqObj = requests.find(r => r.id === reviewsTabState.selectedCompletedReqId) || null;
       const selectedStudentObj = students.find(s => s.id === reviewsTabState.selectedStudentId) || null;
       const selectedAlreadyReviewed = reviewsTabState.studentScope === 'MANUAL'
-        ? getSubmittedReviewForContact(null, reviewsTabState.manualEmail)
-        : (selectedStudentObj ? getSubmittedReviewForContact(selectedStudentObj.id, selectedStudentObj.email) : null);
-      const sendDisabled = Boolean(selectedAlreadyReviewed) || (reviewsTabState.studentScope !== 'MANUAL' && !selectedStudentObj);
+        ? getSubmittedReviewForContact(null, reviewsTabState.manualEmail, reviewsTabState.manualCourse)
+        : (reviewsTabState.studentScope === 'COMPLETED_PERIOD'
+            ? (selectedCompletedReqObj ? getSubmittedReviewForContact(selectedCompletedReqObj.student_id, selectedCompletedReqObj.students?.email, selectedCompletedReqObj.course_title_snapshot) : null)
+            : (selectedStudentObj ? getSubmittedReviewForContact(selectedStudentObj.id, selectedStudentObj.email) : null));
+      const sendDisabled = Boolean(selectedAlreadyReviewed) ||
+        (reviewsTabState.studentScope === 'COMPLETED_PERIOD' && !selectedCompletedReqObj) ||
+        ((reviewsTabState.studentScope === 'ACTIVE_PERIOD' || reviewsTabState.studentScope === 'ALL') && !selectedStudentObj);
 
       // Φιλτράρισμα λίστας
       const filteredList = studentReviews.filter(r => {
@@ -11403,7 +11509,10 @@ Please consider the environment before printing this email.`;
             </div>
             <!-- Επιλογή Κοινού & Περιόδου -->
             <div class="space-y-2">
-              <div class="grid grid-cols-3 gap-1 bg-slate-100 p-1 rounded-xl text-[11px]">
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-slate-100 p-1 rounded-xl text-[11px]">
+                <button type="button" onclick="reviewsTabState.studentScope='COMPLETED_PERIOD'; render();" class="py-1.5 px-1.5 rounded-lg font-bold transition ${reviewsTabState.studentScope === 'COMPLETED_PERIOD' ? 'bg-emerald-700 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
+                  ✅ Ολοκληρωμένα (${completedPeriodReqs.length})
+                </button>
                 <button type="button" onclick="reviewsTabState.studentScope='ACTIVE_PERIOD'; render();" class="py-1.5 px-1.5 rounded-lg font-bold transition ${reviewsTabState.studentScope === 'ACTIVE_PERIOD' ? 'bg-red-800 text-white shadow-sm' : 'text-slate-600 hover:bg-white'}">
                   🎯 Ενεργοί (${activePeriodStudents.length})
                 </button>
@@ -11415,7 +11524,7 @@ Please consider the environment before printing this email.`;
                 </button>
               </div>
 
-              ${reviewsTabState.studentScope === 'ACTIVE_PERIOD' ? `
+              ${(reviewsTabState.studentScope === 'ACTIVE_PERIOD' || reviewsTabState.studentScope === 'COMPLETED_PERIOD') ? `
                 <div class="flex items-center gap-2">
                   <span class="text-[11px] font-bold text-slate-500 shrink-0">Περίοδος:</span>
                   <select onchange="reviewsTabState.periodFilter = this.value; render();" class="flex-1 border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-slate-50 outline-none">
@@ -11428,8 +11537,21 @@ Please consider the environment before printing this email.`;
                   <input type="text" value="${(reviewsTabState.manualName || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualName = this.value" placeholder="Ονοματεπώνυμο *" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white uppercase font-semibold" />
                   <input type="email" value="${(reviewsTabState.manualEmail || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualEmail = this.value; render();" placeholder="Email (για έλεγχο & αποστολή)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
                   <input type="tel" value="${(reviewsTabState.manualPhone || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualPhone = this.value" placeholder="Κινητό (για Viber)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
-                  <input type="text" value="${(reviewsTabState.manualCourse || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualCourse = this.value" placeholder="Μάθημα (προαιρετικό)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
-                </div>` : `
+                  <input type="text" value="${(reviewsTabState.manualCourse || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualCourse = this.value; render();" placeholder="Μάθημα (προαιρετικό)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
+                </div>` : (reviewsTabState.studentScope === 'COMPLETED_PERIOD' ? `
+                <input type="text" value="${reviewsTabState.studentSearch}" oninput="reviewsTabState.studentSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή, μαθήματος ή καθηγητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+                <select onchange="reviewsTabState.selectedCompletedReqId = this.value; render();" class="w-full border border-emerald-300 rounded-xl p-2.5 text-xs font-bold bg-emerald-50/40">
+                  ${eligibleCompletedReqs.map(r => {
+                    const s = r.students || {};
+                    const cTitle = (r.course_title_snapshot || '').trim();
+                    const doneRev = getSubmittedReviewForContact(r.student_id, s.email, cTitle);
+                    const pendingRev = !doneRev && studentReviews.some(rv => rv.student_id === r.student_id && !rv.submitted_at && String(rv.course_title || '').trim().toUpperCase() === cTitle.toUpperCase());
+                    const tag = doneRev
+                      ? ` — ✓ Κριτική για το μάθημα (${doneRev.rating}★)`
+                      : (pendingRev ? ' — ⏳ Εκκρεμεί' : '');
+                    return `<option value="${r.id}" ${doneRev ? 'disabled' : ''} ${r.id === reviewsTabState.selectedCompletedReqId ? 'selected' : ''}>${s.last_name || ''} ${s.first_name || ''} — ${cTitle} (${r.tutors?.short_name || '-'})${tag}</option>`;
+                  }).join('') || '<option value="">Δεν υπάρχουν ολοκληρωμένα μαθήματα για αυτή την περίοδο</option>'}
+                </select>` : `
                 <input type="text" value="${reviewsTabState.studentSearch}" oninput="reviewsTabState.studentSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
                 <select onchange="reviewsTabState.selectedStudentId = this.value; render();" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-white">
                   ${eligibleStudents.map(s => {
@@ -11440,7 +11562,7 @@ Please consider the environment before printing this email.`;
                       : (pendingRev ? ' — ⏳ Εκκρεμεί' : '');
                     return `<option value="${s.id}" ${doneRev ? 'disabled' : ''} ${s.id === reviewsTabState.selectedStudentId ? 'selected' : ''}>${s.last_name} ${s.first_name}${s.email ? ' (' + s.email + ')' : ''}${tag}</option>`;
                   }).join('') || '<option value="">Δεν βρέθηκαν φοιτητές για αυτή την περίοδο</option>'}
-                </select>`}
+                </select>`)}
 
               ${selectedAlreadyReviewed ? `
                 <div class="bg-rose-50 border border-rose-200 text-rose-800 rounded-xl px-3 py-2 text-xs font-bold">
@@ -11467,7 +11589,7 @@ Please consider the environment before printing this email.`;
                   <button type="button" onclick="reviewsTabState.editingKind='invite'; render();" class="px-2.5 py-1 rounded-lg font-bold ${reviewsTabState.editingKind === 'invite' ? 'bg-red-800 text-white' : 'bg-white border border-slate-200 text-slate-600'}">✉️ Κείμενο Πρόσκλησης</button>
                   <button type="button" onclick="reviewsTabState.editingKind='reminder'; render();" class="px-2.5 py-1 rounded-lg font-bold ${reviewsTabState.editingKind === 'reminder' ? 'bg-amber-600 text-white' : 'bg-white border border-slate-200 text-slate-600'}">⏰ Κείμενο Υπενθύμισης (3 ημ.)</button>
                 </div>
-                <span class="text-[10px] text-slate-400"><code>{ΟΝΟΜΑ}</code> <code>{LINK}</code></span>
+                <span class="text-[10px] text-slate-400"><code>{ΟΝΟΜΑ}</code> <code>{ΜΑΘΗΜΑ}</code> <code>{LINK}</code></span>
               </div>
               <textarea rows="7" oninput="if(reviewsTabState.editingKind==='invite') reviewsTabState.messageTemplate = this.value; else reviewsTabState.reminderTemplate = this.value; saveReviewTemplatesToStorage();" class="w-full border border-slate-300 rounded-lg p-2.5 text-xs bg-white leading-relaxed outline-none focus:border-red-800">${reviewsTabState.editingKind === 'invite' ? reviewsTabState.messageTemplate : reviewsTabState.reminderTemplate}</textarea>
             </div>
