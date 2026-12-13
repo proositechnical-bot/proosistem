@@ -7662,10 +7662,6 @@ Please consider the environment before printing this email.`;
         alert('Δεν υπάρχει καταχωρημένο email για αυτόν τον φοιτητή.');
         return;
       }
-      if (!p.receipt_url) {
-        alert('Δεν έχει επισυναφθεί αρχείο απόδειξης.');
-        return;
-      }
 
       const rawFirst = (p.students.first_name || p.students.last_name || '').trim();
       const niceName = rawFirst
@@ -7678,8 +7674,7 @@ Please consider the environment before printing this email.`;
 
 Σας αποστέλλουμε την απόδειξη για την πληρωμή σας ποσού ${p.amount}€ (${p.payment_date || ''}).
 
-Μπορείτε να δείτε / κατεβάσετε την απόδειξη εδώ:
-${p.receipt_url}
+Επισυνάπτουμε την απόδειξη στο παρόν email.
 
 Στη διάθεσή σας για οποιαδήποτε διευκρίνιση.
 
@@ -7689,7 +7684,7 @@ ${p.receipt_url}
 2104446072, 2130461847, 6972411226
 info@proosistem.gr | www.proosistem.gr`;
 
-      copyTextToClipboard(body, '✓ Το κείμενο & ο σύνδεσμος απόδειξης αντιγράφηκαν! Ανοίγει το Outlook...');
+      copyTextToClipboard(body, '✓ Το κείμενο αντιγράφηκε! Ανοίγει το Outlook — επισύναψε την απόδειξη.');
       const mailtoUrl = `mailto:${encodeURIComponent(p.students.email.trim())}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
       const a = document.createElement('a');
       a.href = mailtoUrl;
