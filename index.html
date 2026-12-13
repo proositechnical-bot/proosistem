@@ -1889,7 +1889,7 @@
     const NTFY_TOPIC = 'proosi-lessons-749281';
 
     async function logNotification(eventType, title, details = '') {
-      // Η αποστολή στο ntfy γίνεται πλέον αυτόματα από τον server του Supabase (trigger στον πίνακα admin_notifications)
+      const cleanDetailsForNtfy = String(details || '').split('\n__EMAIL_JSON__:')[0].split('\n__REVIEW_JSON__:')[0].trim();
       try {
         await db.from('admin_notifications').insert({
           event_type: eventType,
@@ -1897,6 +1897,16 @@
           details
         });
       } catch (e) { /* ignore if table not yet created */ }
+      try {
+        await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
+          method: 'POST',
+          headers: {
+            'Title': String(title || 'ΠΡΟΩΣΗ STEM').replace(/[^\x20-\x7E]/g, ' ').trim() || 'PROOSI STEM',
+            'Tags': eventType === 'START_LESSON' ? 'rocket' : (eventType === 'COMPLETE_LESSON' ? 'star' : 'bell')
+          },
+          body: cleanDetailsForNtfy ? `${title}\n${cleanDetailsForNtfy}` : String(title || '')
+        });
+      } catch (e) { /* ignore network errors */ }
     }
 
     function getMissedScheduledLessons() {
@@ -1987,6 +1997,69 @@
             dateStr: 'Τρέχον υπόλοιπο'
           });
         }
+      });
+
+      // 4b. Live: Υπενθύμιση αν δεν πατήθηκε το Email Έναρξης Συνεργασίας εντός 2 ημερών
+      const sentMap = getStartEmailSentMap();
+      const twoDaysMs = 2 * 24 * 60 * 60 * 1000;
+      const nowMs = Date.now();
+      const remindedReqIds = new Set();
+
+      dbNotifications.filter(n => n.event_type === 'START_LESSON' && n.created_at).forEach(n => {
+        const createdMs = new Date(n.created_at).getTime();
+        if (isNaN(createdMs) || (nowMs - createdMs) < twoDaysMs) return;
+        let meta = null;
+        if (n.details && n.details.includes('__EMAIL_JSON__:')) {
+          try { meta = JSON.parse(n.details.split('__EMAIL_JSON__:')[1]); } catch (e) {}
+        }
+        const alreadySent = Boolean(sentMap[`NOTIF_${n.id}`]) ||
+          (Array.isArray(meta?.reqIds) && meta.reqIds.some(rid => Boolean(sentMap[`REQ_${rid}`])));
+        if (alreadySent) {
+          if (Array.isArray(meta?.reqIds)) meta.reqIds.forEach(rid => remindedReqIds.add(rid));
+          return;
+        }
+        const dynId = `START_EMAIL_REM_${n.id}`;
+        if (dismissed.includes(dynId)) return;
+        const cleanTitle = (n.details || n.title || '').split('\n__EMAIL_JSON__:')[0];
+        const daysPassed = Math.floor((nowMs - createdMs) / (1000 * 60 * 60 * 24));
+        if (Array.isArray(meta?.reqIds)) meta.reqIds.forEach(rid => remindedReqIds.add(rid));
+        items.unshift({
+          id: dynId,
+          isDb: false,
+          type: 'START_EMAIL_REMINDER',
+          notifId: n.id,
+          title: `⏰ REMINDER: Δεν στάλθηκε Email Έναρξης (${daysPassed} ημ.)`,
+          details: cleanTitle,
+          dateStr: String(n.created_at || '').slice(0, 10)
+        });
+      });
+
+      const seenRemGrp = new Set();
+      requests.filter(r => (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') && r.start_date).forEach(r => {
+        if (remindedReqIds.has(r.id)) return;
+        if (r.group_id) {
+          if (seenRemGrp.has(r.group_id)) return;
+          seenRemGrp.add(r.group_id);
+        }
+        const sMs = new Date(r.start_date + 'T00:00:00').getTime();
+        if (isNaN(sMs) || (nowMs - sMs) < twoDaysMs) return;
+        if ((nowMs - sMs) > 20 * 24 * 60 * 60 * 1000) return;
+        if (sentMap[`REQ_${r.id}`]) return;
+        const dynId = `START_EMAIL_REQ_REM_${r.id}`;
+        if (dismissed.includes(dynId)) return;
+        const daysPassed = Math.floor((nowMs - sMs) / (1000 * 60 * 60 * 24));
+        const label = r.group_id
+          ? `👥 ${r.group_name || r.course_title_snapshot}`
+          : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+        items.unshift({
+          id: dynId,
+          isDb: false,
+          type: 'START_EMAIL_REMINDER',
+          reqId: r.id,
+          title: `⏰ REMINDER: Δεν στάλθηκε Email Έναρξης (${daysPassed} ημ.)`,
+          details: `${label} • Καθηγητής: ${r.tutors?.short_name || '-'} (Έναρξη: ${r.start_date})`,
+          dateStr: r.start_date
+        });
       });
 
       // 5. Live: Υπενθύμιση Πλήρους Backup ανά 14 ημέρες
@@ -3075,10 +3148,40 @@
               </div>
             </div>
             ${missedHtml}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              ${upcomingHtml}
-              ${pastHtml}
-            </div>`;
+            ${(() => {
+              const seenMyStartGrp = new Set();
+              const myStarts = [];
+              myReqs
+                .filter(r => r.start_date && (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
+                .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))
+                .forEach(r => {
+                  if (r.group_id) {
+                    if (seenMyStartGrp.has(r.group_id)) return;
+                    seenMyStartGrp.add(r.group_id);
+                  }
+                  myStarts.push(r);
+                });
+              const myStartsHtml = `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
+                  <h3 class="font-bold text-sm text-indigo-900">🚀 Ενάρξεις Μαθημάτων (${myStarts.length})</h3>
+                  ${myStarts.length ? `<div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">` + myStarts.map(r => {
+                    const membersCount = r.group_id ? myReqs.filter(m => m.group_id === r.group_id && (m.status === 'OK' || m.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')).length : 1;
+                    const title = r.group_id
+                      ? `👥 ${r.group_name || r.course_title_snapshot} (${membersCount} άτ.)`
+                      : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+                    return `<div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-2.5 flex justify-between items-center gap-2 text-xs">
+                      <span class="font-bold text-slate-900 truncate">${title}</span>
+                      <span class="font-extrabold text-indigo-900 shrink-0">▶ ${r.start_date}</span>
+                    </div>`;
+                  }).join('') + `</div>` : '<p class="text-xs text-slate-400 py-4 text-center">Δεν υπάρχουν καταγεγραμμένες ενάρξεις.</p>'}
+                </div>`;
+              return `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                  ${upcomingHtml}
+                  ${pastHtml}
+                  ${myStartsHtml}
+                </div>`;
+            })()}`;
         }
 
         else if (currentTab === 'tutor_markets') {
@@ -3235,6 +3338,7 @@
                 </td>
                 <td class="border border-slate-200 px-2 py-2 whitespace-nowrap">
                   <div class="font-semibold text-slate-800 text-[10px]">${r.request_date || '-'}</div>
+                  ${r.start_date ? `<div class="font-bold text-emerald-700 text-[10px] mt-0.5">▶ Έναρξη: ${r.start_date}</div>` : ''}
                   <div class="mt-1">${renderSemesterBadge(getRecordSemester(r), 'xs')}</div>
                 </td>
                 <td class="border border-slate-200 px-2 py-2 leading-snug">
@@ -3657,6 +3761,28 @@
                     ${(t.phone || t.notes) ? `<p class="text-[11px] text-slate-500 mt-0.5">${t.phone ? `<a href="tel:${t.phone}" class="text-red-700 underline font-medium">📞 ${t.phone}</a>` : ''}${t.phone && t.notes ? ' • ' : ''}${t.notes || ''}</p>` : ''}
                   </div>
                 </div>
+                ${(() => {
+                  const startedReqs = requests
+                    .filter(r => r.tutor_id === t.id && r.start_date && (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
+                    .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
+                  if (!startedReqs.length) return '';
+                  const shownStart = startedReqs.slice(0, 6);
+                  return `
+                    <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-1">
+                      <p class="text-[10px] font-extrabold text-slate-600 uppercase tracking-wide">▶ Ενάρξεις Μαθημάτων / Τμημάτων (${startedReqs.length})</p>
+                      <div class="space-y-1 max-h-28 overflow-y-auto">
+                        ${shownStart.map(sr => {
+                          const sLabel = sr.group_id
+                            ? `👥 ${sr.group_name || sr.course_title_snapshot}`
+                            : `${sr.students?.last_name || ''} ${sr.students?.first_name || ''} — ${sr.course_title_snapshot}`;
+                          return `<div class="flex justify-between items-center text-[11px] bg-white px-2 py-1 rounded border border-slate-100 gap-2">
+                            <span class="truncate text-slate-800 font-medium">${sLabel}</span>
+                            <span class="font-bold text-emerald-700 shrink-0">▶ ${sr.start_date}</span>
+                          </div>`;
+                        }).join('')}
+                      </div>
+                    </div>`;
+                })()}
                 <div class="flex gap-2 pt-1">
                   <button onclick="openEditTutorModal('${t.id}')" class="flex-1 py-2 rounded-xl text-xs font-semibold border border-slate-300 bg-slate-50 text-slate-800">
                     Επεξεργασία
@@ -4228,6 +4354,7 @@
             HIGH_DEBT: 'bg-rose-50 text-rose-800 border-rose-200',
             MISSED_LESSON: 'bg-red-100 text-red-900 border-red-300',
             NO_CONTACT: 'bg-red-50 text-red-800 border-red-200',
+            START_EMAIL_REMINDER: 'bg-amber-100 text-amber-950 border-amber-400',
             BACKUP_REMINDER: 'bg-purple-50 text-purple-800 border-purple-200'
           };
           const labelMap = {
@@ -4238,23 +4365,37 @@
             HIGH_DEBT: 'Υπόλοιπο >120€',
             MISSED_LESSON: 'Χαμένο Μάθημα',
             NO_CONTACT: 'Χωρίς Επικοινωνία',
+            START_EMAIL_REMINDER: 'Reminder Email Έναρξης',
             BACKUP_REMINDER: 'Υπενθύμιση Backup'
           };
 
           const cardsHtml = items.length ? items.map(n => {
             const hasEmailMeta = n.isDb && n.details && n.details.includes('__EMAIL_JSON__:');
-            const cleanDetails = hasEmailMeta ? n.details.split('\n__EMAIL_JSON__:')[0] : (n.details || '');
+            const hasReviewMeta = n.isDb && n.details && n.details.includes('__REVIEW_JSON__:');
+            let revPayload = null;
+            if (hasReviewMeta) {
+              try { revPayload = JSON.parse(n.details.split('\n__REVIEW_JSON__:')[1]); } catch (e) {}
+            }
+            const cleanDetails = (n.details || '').split('\n__EMAIL_JSON__:')[0].split('\n__REVIEW_JSON__:')[0];
             const emailActions = hasEmailMeta ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
-                <button onclick="createNotifStartGmailDraft('${n.id}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Πρόχειρο στο Gmail (CC Καθηγητή)</button>
+                <button onclick="createNotifStartGmailDraft('${n.id}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Αποστολή Email Έναρξης (CC Καθηγητή)</button>
                 <button onclick="copyNotifStartEmail('${n.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-200">📋 Αντιγραφή Κειμένου</button>
+              </div>` : (hasReviewMeta && revPayload ? `
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                <button onclick="startReviewFromCompleted('${revPayload.studentId || ''}', '${(revPayload.courseTitle || '').replace(/'/g, '')}')" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">⭐ Αποστολή Αξιολόγησης (${revPayload.courseTitle || 'Μάθημα'})</button>
               </div>` : (n.type === 'BACKUP_REMINDER' ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 <button onclick="exportFullBackup()" class="px-3 py-1.5 rounded-lg bg-red-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">📦 Λήψη Πλήρους Backup τώρα</button>
+              </div>` : (n.type === 'START_EMAIL_REMINDER' ? `
+              <div class="flex flex-wrap items-center gap-2 pt-1.5">
+                ${n.notifId
+                  ? `<button onclick="createNotifStartGmailDraft('${n.notifId}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Αποστολή Email Έναρξης τώρα</button>`
+                  : `<button onclick="createRequestStartGmailDraft('${n.reqId}', this)" class="px-3 py-1.5 rounded-lg bg-red-800 hover:bg-red-700 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">✉️ Αποστολή Email Έναρξης τώρα</button>`}
               </div>` : (n.type === 'NO_CONTACT' && n.reqId ? `
               <div class="flex flex-wrap items-center gap-2 pt-1.5">
                 <button onclick="sendRequestMessage('${n.reqId}', true)" class="px-3 py-1.5 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">💜 Αποστολή KIND REMINDER</button>
-              </div>` : ''));
+              </div>` : '')));
             return `
             <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-200 flex justify-between items-start gap-3">
               <div class="space-y-1 min-w-0">
@@ -4359,14 +4500,56 @@
 
           container.innerHTML = `
             <div>
-              <h2 class="text-lg font-extrabold text-slate-900">📅 Επόμενα Μαθήματα Καθηγητών & Εβδομαδιαία Εικόνα</h2>
-              <p class="text-xs text-slate-500">Τι πραγματοποιήθηκε τις τελευταίες 7 ημέρες και τι είναι προγραμματισμένο για την επόμενη εβδομάδα.</p>
+              <h2 class="text-lg font-extrabold text-slate-900">📅 Επόμενα Μαθήματα Καθηγητών, Εβδομαδιαία Εικόνα &amp; Ενάρξεις</h2>
+              <p class="text-xs text-slate-500">Τι πραγματοποιήθηκε τις τελευταίες 7 ημέρες, τι ακολουθεί την επόμενη εβδομάδα και το ιστορικό ημερομηνιών έναρξης μαθημάτων.</p>
             </div>
             ${missedHtml}
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-              ${upcomingHtml}
-              ${pastHtml}
-            </div>`;
+            ${(() => {
+              const seenStartGrpAdmin = new Set();
+              const adminStarts = [];
+              requests
+                .filter(r => r.start_date && (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'))
+                .sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')))
+                .forEach(r => {
+                  if (r.group_id) {
+                    if (seenStartGrpAdmin.has(r.group_id)) return;
+                    seenStartGrpAdmin.add(r.group_id);
+                  }
+                  adminStarts.push(r);
+                });
+              const startsAdminHtml = `
+                <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
+                  <div class="flex justify-between items-center">
+                    <h3 class="font-bold text-sm text-indigo-900">🚀 Ημερομηνίες Έναρξης Μαθημάτων (${adminStarts.length})</h3>
+                  </div>
+                  ${adminStarts.length ? `<div class="space-y-1.5 max-h-96 overflow-y-auto pr-1">` + adminStarts.map(r => {
+                    const membersCount = r.group_id ? requests.filter(m => m.group_id === r.group_id && (m.status === 'OK' || m.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ')).length : 1;
+                    const title = r.group_id
+                      ? `👥 ${r.group_name || r.course_title_snapshot} (${membersCount} άτ.)`
+                      : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
+                    const statusBadge = r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ'
+                      ? '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">ΟΛΟΚΛΗΡ.</span>'
+                      : '<span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">ΕΝΕΡΓΟ</span>';
+                    return `
+                      <div class="bg-indigo-50/40 border border-indigo-100 rounded-xl p-2.5 flex justify-between items-center gap-2 text-xs">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="font-extrabold text-indigo-900">▶ ${r.start_date}</span>
+                            <span class="font-bold text-red-800">• ${r.tutors?.short_name || '-'}</span>
+                            ${statusBadge}
+                          </div>
+                          <p class="font-bold text-slate-900 truncate mt-0.5">${title}</p>
+                        </div>
+                      </div>`;
+                  }).join('') + `</div>` : '<p class="text-xs text-slate-400 py-4 text-center">Δεν υπάρχουν καταγεγραμμένες ενάρξεις.</p>'}
+                </div>`;
+              return `
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+                  ${upcomingHtml}
+                  ${pastHtml}
+                  ${startsAdminHtml}
+                </div>`;
+            })()}`;
         }
 
         else if (currentTab === 'admin_promo') {
@@ -5503,6 +5686,7 @@ Please consider the environment before printing this email.`;
         `--\nΜε εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
 
       return {
+        reqIds: targetReqs.map(r => r.id),
         to: toEmails,
         cc: tutorEmail || '',
         subject: `${course} - Έναρξη Μαθήματος`,
@@ -5514,6 +5698,24 @@ Please consider the environment before printing this email.`;
         teamsLink: teamsLink || '',
         body
       };
+    }
+
+    function markStartEmailSent(key) {
+      try {
+        const map = JSON.parse(localStorage.getItem('proosi_start_email_sent') || '{}');
+        if (key) {
+          map[key] = new Date().toISOString();
+          localStorage.setItem('proosi_start_email_sent', JSON.stringify(map));
+        }
+      } catch (e) {}
+    }
+
+    function getStartEmailSentMap() {
+      try {
+        return JSON.parse(localStorage.getItem('proosi_start_email_sent') || '{}');
+      } catch (e) {
+        return {};
+      }
     }
 
     async function createNotifStartGmailDraft(notifId, btnEl = null) {
@@ -5532,42 +5734,17 @@ Please consider the environment before printing this email.`;
         return;
       }
 
-      const prevText = btnEl ? btnEl.textContent : '';
-      if (btnEl) {
-        btnEl.textContent = '⏳ Δημιουργία προχείρου...';
-        btnEl.disabled = true;
+      markStartEmailSent(`NOTIF_${notifId}`);
+      if (Array.isArray(meta.reqIds)) {
+        meta.reqIds.forEach(rid => markStartEmailSent(`REQ_${rid}`));
       }
 
-      try {
-        const { data, error } = await db.functions.invoke('create-receipt-draft', {
-          body: {
-            draftType: 'start_lesson',
-            to: meta.to,
-            cc: meta.cc || '',
-            subject: meta.subject || 'Έναρξη Μαθήματος',
-            greetingName: meta.greetingName || '',
-            course: meta.course || '',
-            typeLabel: meta.typeLabel || 'Ιδιαίτερο',
-            dtText: meta.dtText || '',
-            startTime: meta.startTime || '',
-            teamsLink: meta.teamsLink || '',
-            fallbackBody: meta.body || '',
-            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf?v=' + Date.now()
-          }
-        });
-
-        if (error || data?.error) {
-          throw new Error(error?.message || data?.error || 'Άγνωστο σφάλμα');
-        }
-        showToast('✓ Το email έναρξης (με συνημμένη την Τιμολογιακή Πολιτική) αποθηκεύτηκε στα Πρόχειρα του Gmail!');
-      } catch (err) {
-        alert('Σφάλμα δημιουργίας προχείρου στο Gmail:\n' + err.message);
-      } finally {
-        if (btnEl) {
-          btnEl.textContent = prevText || '✉️ Πρόχειρο στο Gmail (CC Καθηγητή)';
-          btnEl.disabled = false;
-        }
-      }
+      const mailText = meta.body || '';
+      copyTextToClipboard(mailText, '✓ Αντιγράφηκε & ανοίγει το Email! (Θυμήσου να επισυνάψεις την Τιμολογιακή Πολιτική)');
+      const ccParam = meta.cc ? `&cc=${encodeURIComponent(meta.cc)}` : '';
+      window.open(`mailto:${encodeURIComponent(meta.to)}?subject=${encodeURIComponent(meta.subject || 'Έναρξη Μαθήματος')}${ccParam}&body=${encodeURIComponent(mailText)}`, '_blank');
+      updateNotifBadge();
+      if (currentTab === 'admin_notifications') render();
     }
 
     async function createRequestStartGmailDraft(reqId, btnEl = null) {
@@ -5595,41 +5772,24 @@ Please consider the environment before printing this email.`;
         startTime = String(r.next_lesson_at).split('T')[1].slice(0, 5);
       }
 
-      const prevText = btnEl ? btnEl.textContent : '';
-      if (btnEl) {
-        btnEl.textContent = '⏳';
-        btnEl.disabled = true;
+      const fbBody = `${greetingName} έβαλες ακόμα ένα λιθαράκι για το πτυχίο σου! 🎉\n\n` +
+        `Ξεκινάμε ${typeLabel} στο μάθημα ${course} την ${dtText}${startTime ? ' | ' + startTime : ''}.\n` +
+        `Το μάθημα θα γίνει εξ αποστάσεως μέσω Microsoft Teams στο link:\n${r.teams_link || ''}\n\n` +
+        `Τιμές και όροι υπηρεσιών μας στο συνημμένο.\n` +
+        `Στη διάθεση σου για οποιαδήποτε διευκρίνιση.\n\n` +
+        `Καλό Μάθημα!!! 🤓\n\n` +
+        `--\nΜε εκτίμηση,\nΗ Ομάδα της Πρόωσης STEM\nΠαπαστράτου 67, Πειραιάς 185 45\n2104446072, 2130461847, 6972411226\ninfo@proosistem.gr | www.proosistem.gr`;
+
+      markStartEmailSent(`REQ_${reqId}`);
+      if (r.group_id) {
+        requests.filter(m => m.group_id === r.group_id).forEach(m => markStartEmailSent(`REQ_${m.id}`));
       }
 
-      try {
-        const { data, error } = await db.functions.invoke('create-receipt-draft', {
-          body: {
-            draftType: 'start_lesson',
-            to: toEmail,
-            cc: tutorEmail,
-            subject: `${course} - Έναρξη Μαθήματος`,
-            greetingName,
-            course,
-            typeLabel,
-            dtText,
-            startTime,
-            teamsLink: r.teams_link || '',
-            policyUrl: 'https://proositechnical-bot.github.io/proosistem/timologiaki-politiki.pdf?v=' + Date.now()
-          }
-        });
-
-        if (error || data?.error) {
-          throw new Error(error?.message || data?.error || 'Άγνωστο σφάλμα');
-        }
-        showToast('✓ Το email έναρξης (με συνημμένη την Τιμολογιακή Πολιτική) αποθηκεύτηκε στα Πρόχειρα του Gmail!');
-      } catch (err) {
-        alert('Σφάλμα δημιουργίας προχείρου στο Gmail:\n' + err.message);
-      } finally {
-        if (btnEl) {
-          btnEl.textContent = prevText || '✉️';
-          btnEl.disabled = false;
-        }
-      }
+      copyTextToClipboard(fbBody, '✓ Αντιγράφηκε & ανοίγει το Email! (Θυμήσου να επισυνάψεις την Τιμολογιακή Πολιτική)');
+      const ccParam = tutorEmail ? `&cc=${encodeURIComponent(tutorEmail)}` : '';
+      window.open(`mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(`${course} - Έναρξη Μαθήματος`)}${ccParam}&body=${encodeURIComponent(fbBody)}`, '_blank');
+      updateNotifBadge();
+      render();
     }
 
     function copyNotifStartEmail(notifId) {
@@ -5637,7 +5797,12 @@ Please consider the environment before printing this email.`;
       if (!n || !n.details || !n.details.includes('__EMAIL_JSON__:')) return;
       try {
         const meta = JSON.parse(n.details.split('__EMAIL_JSON__:')[1]);
-        copyTextToClipboard(meta.body || '', 'Το κείμενο του email αντιγράφηκε!');
+        markStartEmailSent(`NOTIF_${notifId}`);
+        if (Array.isArray(meta.reqIds)) {
+          meta.reqIds.forEach(rid => markStartEmailSent(`REQ_${rid}`));
+        }
+        copyTextToClipboard(meta.body || '', '✓ Το κείμενο του email αντιγράφηκε!');
+        updateNotifBadge();
       } catch (e) { alert('Σφάλμα αντιγραφής.'); }
     }
 
@@ -5849,6 +6014,17 @@ Please consider the environment before printing this email.`;
       render();
     }
 
+    function startReviewFromCompleted(studentId, courseTitle) {
+      if (studentId) {
+        reviewsTabState.studentScope = 'ALL';
+        reviewsTabState.selectedStudentId = studentId;
+      }
+      if (courseTitle) {
+        reviewsTabState.manualCourse = courseTitle;
+      }
+      setTab('admin_reviews');
+    }
+
     async function completeRequest(reqId) {
       if (!confirm('Να δηλωθεί το μάθημα ως Ολοκληρωμένο;')) return;
       const { error } = await db.from('requests')
@@ -5857,7 +6033,10 @@ Please consider the environment before printing this email.`;
       if (error) { alert('Σφάλμα: ' + error.message); return; }
       const rComp = requests.find(x => x.id === reqId);
       const actorC = tutors.find(t => t.id === currentTutorId)?.short_name || 'Καθηγητής';
-      await logNotification('COMPLETE_LESSON', `${actorC} ολοκλήρωσε μάθημα`, `${rComp?.students?.last_name || ''} ${rComp?.students?.first_name || ''} — ${rComp?.course_title_snapshot || ''}`);
+      const stFull = `${rComp?.students?.last_name || ''} ${rComp?.students?.first_name || ''}`.trim();
+      const cTitle = rComp?.course_title_snapshot || '';
+      const revMeta = JSON.stringify({ studentId: rComp?.student_id || '', courseTitle: cTitle });
+      await logNotification('COMPLETE_LESSON', `${actorC} ολοκλήρωσε μάθημα`, `${stFull} — ${cTitle} • Αποστολή μηνύματος αξιολόγησης\n__REVIEW_JSON__:${revMeta}`);
       showToast('Το μάθημα ολοκληρώθηκε!');
       await loadAllData();
       render();
@@ -5865,13 +6044,17 @@ Please consider the environment before printing this email.`;
 
     async function completeGroup(groupId) {
       if (!confirm('Να δηλωθούν ΟΛΑ τα μέλη του τμήματος ως Ολοκληρωμένα;')) return;
+      const gMembers = requests.filter(x => x.group_id === groupId && x.status === 'OK');
       const { error } = await db.from('requests')
         .update({ status: 'ΟΛΟΚΛΗΡΩΘΗΚΕ' })
         .eq('group_id', groupId);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
-      const gComp = requests.find(x => x.group_id === groupId);
+      const gComp = gMembers[0] || requests.find(x => x.group_id === groupId);
       const actorCg = tutors.find(t => t.id === currentTutorId)?.short_name || 'Καθηγητής';
-      await logNotification('COMPLETE_LESSON', `${actorCg} ολοκλήρωσε τμήμα`, `${gComp?.group_name || gComp?.course_title_snapshot || 'Τμήμα'}`);
+      const cTitle = gComp?.course_title_snapshot || gComp?.group_name || 'Τμήμα';
+      const firstSid = gMembers[0]?.student_id || '';
+      const revMeta = JSON.stringify({ studentId: firstSid, courseTitle: cTitle });
+      await logNotification('COMPLETE_LESSON', `${actorCg} ολοκλήρωσε τμήμα`, `${gComp?.group_name || cTitle} (${gMembers.length} άτ.) • Αποστολή μηνύματος αξιολόγησης\n__REVIEW_JSON__:${revMeta}`);
       showToast('Το τμήμα ολοκληρώθηκε!');
       await loadAllData();
       render();
@@ -10959,14 +11142,24 @@ Please consider the environment before printing this email.`;
 
       // Ανάλυση ανά καθηγητή
       const tutorStatsMap = {};
+      const courseStatsMap = {};
       submitted.forEach(r => {
         const tn = r.tutor_name || 'Χωρίς Καθηγητή';
         if (!tutorStatsMap[tn]) tutorStatsMap[tn] = { sum: 0, count: 0, complaints: 0 };
         tutorStatsMap[tn].sum += Number(r.rating || 0);
         tutorStatsMap[tn].count += 1;
         if (r.rating <= 3) tutorStatsMap[tn].complaints += 1;
+
+        const cn = (r.course_title || 'Γενική Αξιολόγηση').trim();
+        if (!courseStatsMap[cn]) courseStatsMap[cn] = { sum: 0, count: 0, complaints: 0 };
+        courseStatsMap[cn].sum += Number(r.rating || 0);
+        courseStatsMap[cn].count += 1;
+        if (r.rating <= 3) courseStatsMap[cn].complaints += 1;
       });
       const tutorRows = Object.entries(tutorStatsMap)
+        .map(([name, st]) => ({ name, avg: (st.sum / st.count).toFixed(2), count: st.count, complaints: st.complaints }))
+        .sort((a, b) => Number(b.avg) - Number(a.avg));
+      const courseRows = Object.entries(courseStatsMap)
         .map(([name, st]) => ({ name, avg: (st.sum / st.count).toFixed(2), count: st.count, complaints: st.complaints }))
         .sort((a, b) => Number(b.avg) - Number(a.avg));
 
@@ -11206,15 +11399,27 @@ Please consider the environment before printing this email.`;
           </div>
 
           <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-            <h3 class="font-extrabold text-sm text-slate-900">📊 Κατανομή Αστεριών &amp; Καθηγητές</h3>
+            <div class="flex justify-between items-center">
+              <h3 class="font-extrabold text-sm text-slate-900">📊 Αστέρια Γενικά, ανά Μάθημα &amp; Καθηγητή</h3>
+              <span class="text-xs font-extrabold text-amber-600">Γενικός: ${avgRating} ★</span>
+            </div>
             <div class="space-y-1.5">${starDistHtml}</div>
+            ${courseRows.length ? `
+              <div class="pt-2 border-t border-slate-100 space-y-1">
+                <p class="text-[11px] font-bold text-slate-600">📚 Μέσος όρος ανά Μάθημα</p>
+                ${courseRows.map(cr => `
+                  <div class="flex justify-between items-center text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg gap-2">
+                    <span class="font-bold text-slate-800 truncate">${cr.name}</span>
+                    <span class="font-extrabold text-amber-600 shrink-0">${cr.avg} ★ <span class="text-[10px] text-slate-400 font-normal">(${cr.count} αξ.${cr.complaints ? ', ' + cr.complaints + ' παρ.' : ''})</span></span>
+                  </div>`).join('')}
+              </div>` : ''}
             ${tutorRows.length ? `
               <div class="pt-2 border-t border-slate-100 space-y-1">
-                <p class="text-[11px] font-bold text-slate-600">Μέσος όρος ανά Καθηγητή</p>
+                <p class="text-[11px] font-bold text-slate-600">👨‍🏫 Μέσος όρος ανά Καθηγητή</p>
                 ${tutorRows.map(tr => `
-                  <div class="flex justify-between items-center text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg">
-                    <span class="font-bold text-slate-800">${tr.name}</span>
-                    <span class="font-extrabold text-amber-600">${tr.avg} ★ <span class="text-[10px] text-slate-400 font-normal">(${tr.count} αξ.${tr.complaints ? ', ' + tr.complaints + ' παρ.' : ''})</span></span>
+                  <div class="flex justify-between items-center text-xs bg-slate-50 px-2.5 py-1.5 rounded-lg gap-2">
+                    <span class="font-bold text-slate-800 truncate">${tr.name}</span>
+                    <span class="font-extrabold text-amber-600 shrink-0">${tr.avg} ★ <span class="text-[10px] text-slate-400 font-normal">(${tr.count} αξ.${tr.complaints ? ', ' + tr.complaints + ' παρ.' : ''})</span></span>
                   </div>`).join('')}
               </div>` : ''}
           </div>
