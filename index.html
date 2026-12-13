@@ -5343,9 +5343,7 @@ ${sig}`;
           const label = activeHoursGroupId
             ? `το τμήμα «${updatedReq.group_name || updatedReq.course_title_snapshot}»`
             : `το μάθημα «${updatedReq.course_title_snapshot}» (${updatedReq.students?.last_name || ''} ${updatedReq.students?.first_name || ''})`;
-          if (confirm(`🎯 Έφτασες τις προβλεπόμενες ώρες (${totalUsedNow}/${targetGoal} ώρ.) για ${label}!
-
-Ολοκληρώθηκε το μάθημα ώστε να δηλωθεί ως ΟΛΟΚΛΗΡΩΜΕΝΟ;`)) {
+          if (confirm(`🎯 Έφτασες τις προβλεπόμενες ώρες (${totalUsedNow}/${targetGoal} ώρ.) για ${label}!\n\nΟλοκληρώθηκε το μάθημα ώστε να δηλωθεί ως ΟΛΟΚΛΗΡΩΜΕΝΟ;`)) {
             if (updatedReq.group_id) completeGroup(updatedReq.group_id);
             else completeRequest(updatedReq.id);
           }
