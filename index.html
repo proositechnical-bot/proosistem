@@ -7,6 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Πρόωση" />
   <meta name="theme-color" content="#991b1b" />
+  <meta name="robots" content="noindex, nofollow" />
   <link rel="manifest" href="manifest.json?v=3" />
   <title>ΠΡΟΩΣΗ STEM — Διαχείριση</title>
   <link rel="icon" type="image/png" href="icon-192.png?v=3" />
@@ -188,6 +189,10 @@
           <button onclick="setTab('admin_reviews')" id="reviewsHeaderBtn" class="hidden relative bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             ⭐ <span class="hidden sm:inline">Αξιολογήσεις</span>
             <span id="reviewsBadgeCount" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-red-950 text-[10px] font-extrabold">0</span>
+          </button>
+          <button onclick="setTab('admin_tasks')" id="tasksHeaderBtn" class="hidden relative bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
+            ✅ <span class="hidden sm:inline">Tasks</span>
+            <span id="tasksBadgeCount" class="hidden ml-1 px-1.5 py-0.5 rounded-full bg-amber-400 text-red-950 text-[10px] font-extrabold">0</span>
           </button>
           <button onclick="openExportModal()" id="exportHeaderBtn" class="hidden bg-red-950/60 text-red-100 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-red-700/60 hover:bg-red-900">
             📥 Excel
@@ -758,6 +763,7 @@
         <button onclick="exportSingleSheet('students')" class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 hover:bg-slate-100">🎓 Φοιτητές</button>
         <button onclick="exportSingleSheet('courses')" class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 hover:bg-slate-100">📚 Μαθήματα Σχολών</button>
         <button onclick="exportSingleSheet('logs')" class="py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 hover:bg-slate-100">📅 Ημερολόγιο Ωρών</button>
+        <button onclick="exportSingleSheet('tasks')" class="col-span-2 py-2.5 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-red-800 hover:bg-slate-100">✅ Tasks & Ιστορικό Εργασιών</button>
       </div>
 
       <button onclick="closeModal('exportModal')" class="w-full py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700 text-sm">Κλείσιμο</button>
@@ -1078,7 +1084,7 @@
           <input id="promoIncludeUnsub" type="checkbox" checked class="w-4 h-4 mt-0.5 rounded accent-red-800 shrink-0" />
           <span>
             <strong>Υπερσύνδεσμος Unsubscribe στο κάτω μέρος:</strong><br/>
-            <span class="text-[11px] text-slate-600">Αν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε <a href="https://proositechnical-bot.github.io/proosistem/?unsubscribe=1" target="_blank" class="text-blue-700 underline font-semibold">εδώ</a>.</span>
+            <span class="text-[11px] text-slate-600">Αν δεν επιθυμείς να λαμβάνεις μελλοντικές ενημερώσεις, πάτησε <a href="https://proosistemapp.gr/?unsubscribe=1" target="_blank" class="text-blue-700 underline font-semibold">εδώ</a>.</span>
           </span>
         </label>
         <p class="text-[10px] text-indigo-800/80 pl-6">Με το άνοιγμα στο Gmail/Email, το κείμενο αντιγράφεται αυτόματα με ενεργό υπερσύνδεσμο — απλώς πάτα <strong>Ctrl+V</strong> στο σώμα του email.</p>
@@ -1169,6 +1175,67 @@
     </div>
   </div>
 
+  <!-- 16. Modal Δημιουργίας / Επεξεργασίας Task & Επιμέρους Εργασίας (Admin) -->
+  <div id="taskModal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white w-full max-w-lg rounded-2xl p-5 space-y-3.5 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <h2 id="tmModalTitle" class="font-bold text-lg text-slate-900">✅ Νέα Εργασία (Task)</h2>
+          <p id="tmModalSubtitle" class="text-xs text-slate-500">Όρισε περιγραφή, υπεύθυνο, ημερομηνία εκπνοής και προαιρετικά κύρια εργασία.</p>
+        </div>
+        <button type="button" onclick="closeModal('taskModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none px-1">✕</button>
+      </div>
+      <input type="hidden" id="tmEditId" />
+
+      <div>
+        <label class="text-xs font-semibold text-slate-700">Περιγραφή Εργασίας *</label>
+        <textarea id="tmTitle" rows="2" placeholder="π.χ. Ενημέρωση τιμοκαταλόγου εαρινού εξαμήνου..." class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-sm outline-none focus:border-red-800"></textarea>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-xs font-semibold text-slate-700 block">Υπεύθυνος *</label>
+        <div class="flex flex-wrap gap-1.5" id="tmAssigneeQuickBtns"></div>
+        <input id="tmAssignee" list="taskAssigneesDatalist" type="text" placeholder="Επίλεξε από πάνω ή γράψε χειροκίνητα όνομα..." class="w-full border border-slate-300 rounded-xl p-2.5 text-sm font-semibold bg-slate-50 outline-none focus:border-red-800" />
+        <datalist id="taskAssigneesDatalist"></datalist>
+      </div>
+
+      <div>
+        <label class="text-xs font-semibold text-slate-700">Επιμέρους Εργασία της (Κύρια Εργασία — προαιρετικό)</label>
+        <select id="tmParentTaskId" onchange="onTaskParentChange()" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-semibold bg-white outline-none focus:border-red-800"></select>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label class="text-xs font-semibold text-slate-700">Ημερομηνία Έναρξης (Gantt)</label>
+          <input id="tmStartDate" type="date" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="text-xs font-semibold text-slate-700">Ημερομηνία Εκπνοής *</label>
+          <input id="tmDueDate" type="date" required class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-sm font-bold" />
+        </div>
+      </div>
+
+      <div id="tmInitialUpdateWrap">
+        <label class="text-xs font-semibold text-slate-700">Αρχική Εξέλιξη / Σημείωση (προαιρετικό)</label>
+        <input id="tmInitialUpdate" type="text" placeholder="π.χ. Έγινε πρώτη επαφή / Εκκρεμεί έγκριση..." class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs" />
+      </div>
+
+      <div id="tmExistingUpdatesWrap" class="hidden space-y-1.5 bg-slate-50 border border-slate-200 rounded-xl p-3">
+        <label class="text-xs font-bold text-slate-700 block">Ιστορικό Εξελίξεων Εργασίας</label>
+        <div id="tmExistingUpdatesList" class="space-y-1.5 max-h-40 overflow-y-auto"></div>
+        <div class="flex gap-1.5 pt-1">
+          <input id="tmModalNewUpdate" type="text" placeholder="+ Προσθήκη νέας εξέλιξης..." class="flex-1 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+          <button type="button" onclick="addUpdateInsideTaskModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold">+ Προσθήκη</button>
+        </div>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button type="button" onclick="closeModal('taskModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
+        <button type="button" onclick="saveAdminTask()" id="tmSaveBtn" class="flex-1 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-semibold shadow-sm">Αποθήκευση</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Multi-Select Dropdown για Κατάσταση Αιτημάτων -->
   <div id="reqStatusDropdownMenu" class="hidden fixed z-50 bg-slate-800 text-white border border-slate-600 rounded-xl shadow-2xl p-2 min-w-[215px] space-y-1 text-xs"></div>
 
@@ -1202,6 +1269,16 @@
     let schoolDepartments = [];
     let interestedLeads = [];
     let studentReviews = [];
+    let adminTasks = [];
+    let tasksUsingFallback = false;
+    let tasksTabState = {
+      assigneeFilter: 'ALL',
+      statusFilter: 'ALL',
+      search: '',
+      ganttAssignee: 'ALL',
+      ganttShowCompleted: false,
+      showHistory: true
+    };
     let unsubscribedEmails = new Set();
 
     let studentFilterTab = 'debt';
@@ -1697,7 +1774,1045 @@
         }
       } catch (e) { /* ignore if browser blocks credential API */ }
 
-      await checkSession();
+      await 
+    // ================= ADMIN TASKS (ΕΡΓΑΣΙΕΣ, ΕΞΕΛΙΞΕΙΣ, ΑΝΑ ΑΤΟΜΟ, GANTT & ΙΣΤΟΡΙΚΟ) =================
+    const ADMIN_TASKS_SQL = `CREATE TABLE IF NOT EXISTS public.admin_tasks (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  assignee text NOT NULL DEFAULT 'Θάνος',
+  parent_task_id uuid REFERENCES public.admin_tasks(id) ON DELETE SET NULL,
+  start_date date NOT NULL DEFAULT CURRENT_DATE,
+  due_date date NOT NULL,
+  status text NOT NULL DEFAULT 'ACTIVE',
+  updates_log jsonb NOT NULL DEFAULT '[]'::jsonb,
+  completed_at timestamptz,
+  completed_by text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.admin_tasks ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow authenticated full access to admin_tasks" ON public.admin_tasks;
+CREATE POLICY "Allow authenticated full access to admin_tasks"
+  ON public.admin_tasks
+  FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);`;
+
+    function escHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatGrShortDate(isoStr) {
+      if (!isoStr) return '—';
+      const parts = String(isoStr).slice(0, 10).split('-');
+      if (parts.length !== 3) return isoStr;
+      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+    }
+
+    function formatGrDayMonth(isoStr) {
+      if (!isoStr) return '';
+      const parts = String(isoStr).slice(0, 10).split('-');
+      if (parts.length !== 3) return isoStr;
+      return `${parts[2]}/${parts[1]}`;
+    }
+
+    function getLocalFallbackTasks() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('proosi_admin_tasks_fallback') || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveLocalFallbackTasks(list) {
+      try {
+        localStorage.setItem('proosi_admin_tasks_fallback', JSON.stringify(list));
+      } catch {}
+    }
+
+    function generateUuidFallback() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+
+    async function loadAdminTasks() {
+      try {
+        const { data, error } = await db
+          .from('admin_tasks')
+          .select('*')
+          .order('due_date', { ascending: true })
+          .order('created_at', { ascending: true });
+
+        if (error) {
+          tasksUsingFallback = true;
+          adminTasks = getLocalFallbackTasks();
+        } else {
+          tasksUsingFallback = false;
+          adminTasks = (data || []).map(t => ({
+            ...t,
+            updates_log: Array.isArray(t.updates_log) ? t.updates_log : []
+          }));
+        }
+      } catch (e) {
+        tasksUsingFallback = true;
+        adminTasks = getLocalFallbackTasks();
+      }
+      updateTasksBadge();
+    }
+
+    function updateTasksBadge() {
+      const badge = document.getElementById('tasksBadgeCount');
+      if (!badge || !isAdminUser) return;
+      const activeCnt = adminTasks.filter(t => t.status !== 'COMPLETED').length;
+      badge.textContent = activeCnt;
+      badge.classList.toggle('hidden', activeCnt === 0);
+    }
+
+    function getAllTaskAssignees() {
+      const base = ['Γιάννης', 'Θάνος', 'Γιάννης & Θάνος'];
+      const extra = [];
+      adminTasks.forEach(t => {
+        const a = String(t.assignee || '').trim();
+        if (a && !base.includes(a) && !extra.includes(a)) {
+          extra.push(a);
+        }
+      });
+      return [...base, ...extra];
+    }
+
+    function getAssigneeBadgeClass(assignee) {
+      const a = String(assignee || '').trim();
+      if (a === 'Θάνος') return 'bg-red-50 text-red-800 border-red-200';
+      if (a === 'Γιάννης') return 'bg-blue-50 text-blue-800 border-blue-200';
+      if (a === 'Γιάννης & Θάνος') return 'bg-purple-50 text-purple-800 border-purple-200';
+      return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    }
+
+    function getAssigneeBarColor(assignee, isCompleted = false) {
+      if (isCompleted) return '#64748b';
+      const a = String(assignee || '').trim();
+      if (a === 'Θάνος') return '#991b1b';
+      if (a === 'Γιάννης') return '#1d4ed8';
+      if (a === 'Γιάννης & Θάνος') return '#6d28d9';
+      return '#047857';
+    }
+
+    function getTaskDeadlineBadge(dueDateStr) {
+      if (!dueDateStr) return { text: 'Χωρίς ημ/νία', cls: 'bg-slate-100 text-slate-600 border-slate-200', isOverdue: false, isDueSoon: false, diffDays: 999 };
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const dDue = new Date(String(dueDateStr).slice(0, 10) + 'T00:00:00');
+      const dToday = new Date(todayStr + 'T00:00:00');
+      const diffDays = Math.round((dDue - dToday) / (1000 * 60 * 60 * 24));
+
+      if (diffDays < 0) {
+        const absD = Math.abs(diffDays);
+        return { text: `🔴 Έληξε πριν ${absD} ημ.`, cls: 'bg-rose-100 text-rose-900 border-rose-300 font-extrabold', isOverdue: true, isDueSoon: true, diffDays };
+      }
+      if (diffDays === 0) {
+        return { text: '🟠 Λήγει Σήμερα', cls: 'bg-amber-100 text-amber-950 border-amber-300 font-extrabold', isOverdue: false, isDueSoon: true, diffDays };
+      }
+      if (diffDays <= 3) {
+        return { text: `🟡 Σε ${diffDays} ημ.`, cls: 'bg-amber-50 text-amber-800 border-amber-200 font-bold', isOverdue: false, isDueSoon: true, diffDays };
+      }
+      return { text: `🟢 Σε ${diffDays} ημ.`, cls: 'bg-emerald-50 text-emerald-800 border-emerald-200 font-semibold', isOverdue: false, isDueSoon: false, diffDays };
+    }
+
+    function matchesTaskAssigneeFilter(taskAssignee, filterVal) {
+      if (!filterVal || filterVal === 'ALL') return true;
+      const a = String(taskAssignee || '').trim();
+      if (filterVal === 'Γιάννης' || filterVal === 'Θάνος') {
+        return a === filterVal || a === 'Γιάννης & Θάνος';
+      }
+      return a === filterVal;
+    }
+
+    let modalEditingUpdates = [];
+
+    function openTaskModal(editId = '', presetParentId = '') {
+      const existing = editId ? adminTasks.find(t => t.id === editId) : null;
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      document.getElementById('tmEditId').value = existing ? existing.id : '';
+      document.getElementById('tmModalTitle').textContent = existing
+        ? '✏️ Επεξεργασία Εργασίας'
+        : (presetParentId ? '↳ Νέα Επιμέρους Εργασία' : '✅ Νέα Εργασία (Task)');
+
+      const parentObj = presetParentId ? adminTasks.find(t => t.id === presetParentId) : (existing?.parent_task_id ? adminTasks.find(t => t.id === existing.parent_task_id) : null);
+      document.getElementById('tmModalSubtitle').textContent = parentObj
+        ? `Επιμέρους εργασία της: «${parentObj.title}»`
+        : 'Όρισε περιγραφή, υπεύθυνο, ημερομηνία εκπνοής και προαιρετικά κύρια εργασία.';
+
+      document.getElementById('tmTitle').value = existing ? (existing.title || '') : '';
+
+      // Populate assignee quick buttons & datalist
+      const assignees = getAllTaskAssignees();
+      const quickBtnsEl = document.getElementById('tmAssigneeQuickBtns');
+      quickBtnsEl.innerHTML = assignees.map(name => `
+        <button type="button" onclick="selectTaskAssigneePreset('${escHtml(name)}')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-red-50 hover:border-red-300 text-xs font-bold text-slate-800 transition">
+          ${name === 'Γιάννης' ? '👨‍💼 ' : (name === 'Θάνος' ? '👨‍🔧 ' : (name === 'Γιάννης & Θάνος' ? '🤝 ' : '👤 '))}${escHtml(name)}
+        </button>`).join('') + `
+        <button type="button" onclick="const inp=document.getElementById('tmAssignee'); inp.value=''; inp.focus();" class="px-2.5 py-1 rounded-lg border border-dashed border-slate-400 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-600">
+          ✍️ Άλλος (Χειροκίνητα)
+        </button>`;
+
+      document.getElementById('taskAssigneesDatalist').innerHTML = assignees
+        .map(a => `<option value="${escHtml(a)}"></option>`).join('');
+
+      const defaultAssignee = existing
+        ? (existing.assignee || 'Θάνος')
+        : (parentObj ? (parentObj.assignee || 'Θάνος') : (userProfile?.short_name?.includes('ΒΗΧΟΣ') ? 'Γιάννης' : 'Θάνος'));
+      document.getElementById('tmAssignee').value = defaultAssignee;
+
+      // Populate parent task dropdown (only top-level tasks, excluding self)
+      const topTasks = adminTasks.filter(t => !t.parent_task_id && (!existing || t.id !== existing.id));
+      const parentSel = document.getElementById('tmParentTaskId');
+      parentSel.innerHTML = `<option value="">— Καμία (Κύρια Εργασία) —</option>` +
+        topTasks.map(t => `<option value="${t.id}">${t.status === 'COMPLETED' ? '[Ολοκλ.] ' : ''}${escHtml(t.title)} (${escHtml(t.assignee)})</option>`).join('');
+      parentSel.value = existing ? (existing.parent_task_id || '') : (presetParentId || '');
+
+      // Dates
+      const defaultDue = existing
+        ? String(existing.due_date || todayStr).slice(0, 10)
+        : (parentObj?.due_date ? String(parentObj.due_date).slice(0, 10) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+      document.getElementById('tmStartDate').value = existing
+        ? String(existing.start_date || todayStr).slice(0, 10)
+        : todayStr;
+      document.getElementById('tmDueDate').value = defaultDue;
+
+      // Updates log handling
+      if (existing) {
+        document.getElementById('tmInitialUpdateWrap').classList.add('hidden');
+        document.getElementById('tmExistingUpdatesWrap').classList.remove('hidden');
+        modalEditingUpdates = JSON.parse(JSON.stringify(Array.isArray(existing.updates_log) ? existing.updates_log : []));
+        document.getElementById('tmModalNewUpdate').value = '';
+        renderModalUpdatesList();
+      } else {
+        document.getElementById('tmInitialUpdateWrap').classList.remove('hidden');
+        document.getElementById('tmExistingUpdatesWrap').classList.add('hidden');
+        document.getElementById('tmInitialUpdate').value = '';
+        modalEditingUpdates = [];
+      }
+
+      document.getElementById('taskModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('tmTitle').focus(), 50);
+    }
+
+    function selectTaskAssigneePreset(name) {
+      document.getElementById('tmAssignee').value = name;
+    }
+
+    function onTaskParentChange() {
+      const pid = document.getElementById('tmParentTaskId').value;
+      const p = pid ? adminTasks.find(t => t.id === pid) : null;
+      document.getElementById('tmModalSubtitle').textContent = p
+        ? `Επιμέρους εργασία της: «${p.title}»`
+        : 'Όρισε περιγραφή, υπεύθυνο, ημερομηνία εκπνοής και προαιρετικά κύρια εργασία.';
+      if (p && !document.getElementById('tmEditId').value && p.due_date) {
+        document.getElementById('tmDueDate').value = String(p.due_date).slice(0, 10);
+      }
+    }
+
+    function renderModalUpdatesList() {
+      const el = document.getElementById('tmExistingUpdatesList');
+      if (!el) return;
+      if (!modalEditingUpdates.length) {
+        el.innerHTML = '<p class="text-[11px] text-slate-400 italic">Δεν έχουν καταγραφεί εξελίξεις ακόμα.</p>';
+        return;
+      }
+      el.innerHTML = modalEditingUpdates.map((u, idx) => `
+        <div class="flex items-start justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs">
+          <div class="min-w-0">
+            <span class="font-bold text-red-800 text-[10px]">[${escHtml(formatGrDayMonth(u.date))}${u.author ? ' • ' + escHtml(u.author) : ''}]</span>
+            <span class="text-slate-800 ml-1 break-words">${escHtml(u.text)}</span>
+          </div>
+          <button type="button" onclick="removeUpdateInsideTaskModal(${idx})" class="text-rose-600 hover:text-rose-800 font-bold text-xs shrink-0" title="Διαγραφή εξέλιξης">✕</button>
+        </div>`).join('');
+    }
+
+    function addUpdateInsideTaskModal() {
+      const inp = document.getElementById('tmModalNewUpdate');
+      const txt = (inp.value || '').trim();
+      if (!txt) return;
+      modalEditingUpdates.push({
+        id: generateUuidFallback(),
+        date: new Date().toISOString().slice(0, 10),
+        author: userProfile?.short_name || 'Admin',
+        text: txt
+      });
+      inp.value = '';
+      renderModalUpdatesList();
+    }
+
+    function removeUpdateInsideTaskModal(idx) {
+      modalEditingUpdates.splice(idx, 1);
+      renderModalUpdatesList();
+    }
+
+    async function saveAdminTask() {
+      const editId = document.getElementById('tmEditId').value;
+      const title = document.getElementById('tmTitle').value.trim();
+      const assignee = document.getElementById('tmAssignee').value.trim();
+      const parent_task_id = document.getElementById('tmParentTaskId').value || null;
+      const start_date = document.getElementById('tmStartDate').value || new Date().toISOString().slice(0, 10);
+      const due_date = document.getElementById('tmDueDate').value;
+
+      if (!title) {
+        alert('Συμπλήρωσε την Περιγραφή Εργασίας.');
+        return;
+      }
+      if (!assignee) {
+        alert('Επίλεξε ή γράψε Υπεύθυνο για την εργασία.');
+        return;
+      }
+      if (!due_date) {
+        alert('Όρισε Ημερομηνία Εκπνοής.');
+        return;
+      }
+
+      const btn = document.getElementById('tmSaveBtn');
+      btn.textContent = 'Αποθήκευση...';
+      btn.disabled = true;
+
+      let updates_log = [];
+      if (editId) {
+        const pendingInp = (document.getElementById('tmModalNewUpdate').value || '').trim();
+        if (pendingInp) {
+          modalEditingUpdates.push({
+            id: generateUuidFallback(),
+            date: new Date().toISOString().slice(0, 10),
+            author: userProfile?.short_name || 'Admin',
+            text: pendingInp
+          });
+        }
+        updates_log = modalEditingUpdates;
+      } else {
+        const initTxt = (document.getElementById('tmInitialUpdate').value || '').trim();
+        if (initTxt) {
+          updates_log = [{
+            id: generateUuidFallback(),
+            date: new Date().toISOString().slice(0, 10),
+            author: userProfile?.short_name || 'Admin',
+            text: initTxt
+          }];
+        }
+      }
+
+      const payload = {
+        title,
+        assignee,
+        parent_task_id,
+        start_date: start_date <= due_date ? start_date : due_date,
+        due_date,
+        updates_log
+      };
+
+      if (tasksUsingFallback) {
+        const list = getLocalFallbackTasks();
+        if (editId) {
+          const idx = list.findIndex(x => x.id === editId);
+          if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        } else {
+          list.push({
+            id: generateUuidFallback(),
+            ...payload,
+            status: 'ACTIVE',
+            completed_at: null,
+            completed_by: null,
+            created_at: new Date().toISOString()
+          });
+        }
+        saveLocalFallbackTasks(list);
+        adminTasks = list;
+        updateTasksBadge();
+        btn.textContent = 'Αποθήκευση';
+        btn.disabled = false;
+        closeModal('taskModal');
+        showToast(editId ? 'Η εργασία ενημερώθηκε!' : 'Η εργασία δημιουργήθηκε!');
+        render();
+        return;
+      }
+
+      const { error } = editId
+        ? await db.from('admin_tasks').update(payload).eq('id', editId)
+        : await db.from('admin_tasks').insert({ ...payload, status: 'ACTIVE' });
+
+      btn.textContent = 'Αποθήκευση';
+      btn.disabled = false;
+
+      if (error) {
+        alert('Σφάλμα αποθήκευσης Task: ' + error.message);
+        return;
+      }
+
+      closeModal('taskModal');
+      showToast(editId ? 'Η εργασία ενημερώθηκε!' : 'Η εργασία δημιουργήθηκε!');
+      await loadAdminTasks();
+      render();
+    }
+
+    async function quickAddTaskUpdate(taskId) {
+      const inp = document.getElementById(`task_upd_inp_${taskId}`);
+      if (!inp) return;
+      const txt = inp.value.trim();
+      if (!txt) return;
+
+      const task = adminTasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      const nextLog = [
+        ...(Array.isArray(task.updates_log) ? task.updates_log : []),
+        {
+          id: generateUuidFallback(),
+          date: new Date().toISOString().slice(0, 10),
+          author: userProfile?.short_name || 'Admin',
+          text: txt
+        }
+      ];
+
+      if (tasksUsingFallback) {
+        const list = getLocalFallbackTasks();
+        const idx = list.findIndex(x => x.id === taskId);
+        if (idx >= 0) list[idx].updates_log = nextLog;
+        saveLocalFallbackTasks(list);
+        adminTasks = list;
+        showToast('Η εξέλιξη προστέθηκε!');
+        render();
+        return;
+      }
+
+      const { error } = await db.from('admin_tasks').update({ updates_log: nextLog }).eq('id', taskId);
+      if (error) {
+        alert('Σφάλμα προσθήκης εξέλιξης: ' + error.message);
+        return;
+      }
+      showToast('Η εξέλιξη προστέθηκε!');
+      await loadAdminTasks();
+      render();
+    }
+
+    async function completeAdminTask(taskId) {
+      const task = adminTasks.find(t => t.id === taskId);
+      if (!task) return;
+
+      const activeSubs = adminTasks.filter(t => t.parent_task_id === taskId && t.status !== 'COMPLETED');
+      let alsoCompleteSubs = false;
+      if (activeSubs.length > 0) {
+        alsoCompleteSubs = confirm(
+          `Η εργασία «${task.title}» έχει ${activeSubs.length} ενεργές επιμέρους εργασίες.
+
+Πάτησε OK για να ολοκληρωθούν ΚΑΙ οι επιμέρους εργασίες μαζί, ή Άκυρο για να ολοκληρωθεί μόνο η κύρια.`
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const actor = userProfile?.short_name || 'Admin';
+      const idsToComplete = alsoCompleteSubs ? [taskId, ...activeSubs.map(s => s.id)] : [taskId];
+
+      if (tasksUsingFallback) {
+        const list = getLocalFallbackTasks().map(t =>
+          idsToComplete.includes(t.id)
+            ? { ...t, status: 'COMPLETED', completed_at: nowIso, completed_by: actor }
+            : t
+        );
+        saveLocalFallbackTasks(list);
+        adminTasks = list;
+        updateTasksBadge();
+        showToast('✓ Η εργασία ολοκληρώθηκε και μεταφέρθηκε στο Ιστορικό!');
+        render();
+        return;
+      }
+
+      const { error } = await db
+        .from('admin_tasks')
+        .update({ status: 'COMPLETED', completed_at: nowIso, completed_by: actor })
+        .in('id', idsToComplete);
+
+      if (error) {
+        alert('Σφάλμα ολοκλήρωσης: ' + error.message);
+        return;
+      }
+
+      showToast('✓ Η εργασία ολοκληρώθηκε και μεταφέρθηκε στο Ιστορικό!');
+      await loadAdminTasks();
+      render();
+    }
+
+    async function reopenAdminTask(taskId) {
+      if (tasksUsingFallback) {
+        const list = getLocalFallbackTasks().map(t =>
+          t.id === taskId ? { ...t, status: 'ACTIVE', completed_at: null, completed_by: null } : t
+        );
+        saveLocalFallbackTasks(list);
+        adminTasks = list;
+        updateTasksBadge();
+        showToast('Η εργασία επανήλθε στις ενεργές!');
+        render();
+        return;
+      }
+
+      const { error } = await db
+        .from('admin_tasks')
+        .update({ status: 'ACTIVE', completed_at: null, completed_by: null })
+        .eq('id', taskId);
+
+      if (error) {
+        alert('Σφάλμα επαναφοράς: ' + error.message);
+        return;
+      }
+
+      showToast('Η εργασία επανήλθε στις ενεργές!');
+      await loadAdminTasks();
+      render();
+    }
+
+    async function deleteAdminTask(taskId) {
+      const task = adminTasks.find(t => t.id === taskId);
+      if (!task) return;
+      if (!confirm(`Να διαγραφεί οριστικά η εργασία «${task.title}»;`)) return;
+
+      if (tasksUsingFallback) {
+        const list = getLocalFallbackTasks()
+          .filter(t => t.id !== taskId)
+          .map(t => t.parent_task_id === taskId ? { ...t, parent_task_id: null } : t);
+        saveLocalFallbackTasks(list);
+        adminTasks = list;
+        updateTasksBadge();
+        showToast('Η εργασία διαγράφηκε.');
+        render();
+        return;
+      }
+
+      const { error } = await db.from('admin_tasks').delete().eq('id', taskId);
+      if (error) {
+        alert('Σφάλμα διαγραφής: ' + error.message);
+        return;
+      }
+
+      showToast('Η εργασία διαγράφηκε.');
+      await loadAdminTasks();
+      render();
+    }
+
+    async function syncLocalTasksToSupabase() {
+      const localList = getLocalFallbackTasks();
+      if (!localList.length) return;
+      const cleanPayload = localList.map(t => ({
+        title: t.title,
+        assignee: t.assignee,
+        parent_task_id: null,
+        start_date: t.start_date,
+        due_date: t.due_date,
+        status: t.status || 'ACTIVE',
+        updates_log: Array.isArray(t.updates_log) ? t.updates_log : [],
+        completed_at: t.completed_at || null,
+        completed_by: t.completed_by || null
+      }));
+      const { error } = await db.from('admin_tasks').insert(cleanPayload);
+      if (error) {
+        alert('Σφάλμα συγχρονισμού: ' + error.message);
+        return;
+      }
+      localStorage.removeItem('proosi_admin_tasks_fallback');
+      showToast('✓ Όλα τα τοπικά Tasks μεταφέρθηκαν στο Supabase!');
+      await loadAdminTasks();
+      render();
+    }
+
+    function buildTasksGanttHtml(tasksList) {
+      const filteredGantt = tasksList
+        .filter(t => tasksTabState.ganttShowCompleted ? true : t.status !== 'COMPLETED')
+        .filter(t => matchesTaskAssigneeFilter(t.assignee, tasksTabState.ganttAssignee));
+
+      // Order hierarchically: parents sorted by start_date/due_date, followed by their children
+      const ordered = [];
+      const topLevel = filteredGantt
+        .filter(t => !t.parent_task_id || !filteredGantt.some(p => p.id === t.parent_task_id))
+        .sort((a, b) => String(a.start_date || a.due_date || '').localeCompare(String(b.start_date || b.due_date || '')));
+
+      topLevel.forEach(parent => {
+        ordered.push({ task: parent, isSub: false });
+        const children = filteredGantt
+          .filter(c => c.parent_task_id === parent.id)
+          .sort((a, b) => String(a.start_date || a.due_date || '').localeCompare(String(b.start_date || b.due_date || '')));
+        children.forEach(ch => ordered.push({ task: ch, isSub: true }));
+      });
+
+      const allAssignees = getAllTaskAssignees();
+
+      if (!ordered.length) {
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h3 class="font-extrabold text-sm text-slate-900">📊 Διάγραμμα Gantt Εργασιών</h3>
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <select onchange="tasksTabState.ganttAssignee = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-slate-50">
+                  <option value="ALL" ${tasksTabState.ganttAssignee === 'ALL' ? 'selected' : ''}>Όλοι οι Υπεύθυνοι</option>
+                  ${allAssignees.map(a => `<option value="${escHtml(a)}" ${tasksTabState.ganttAssignee === a ? 'selected' : ''}>${escHtml(a)}</option>`).join('')}
+                </select>
+                <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl cursor-pointer font-semibold text-slate-700">
+                  <input type="checkbox" ${tasksTabState.ganttShowCompleted ? 'checked' : ''} onchange="tasksTabState.ganttShowCompleted = this.checked; render();" class="w-3.5 h-3.5 rounded accent-red-800" />
+                  <span>Και ολοκληρωμένες</span>
+                </label>
+              </div>
+            </div>
+            <p class="text-center text-slate-400 text-xs py-6">Δεν υπάρχουν εργασίες με ημερομηνίες για εμφάνιση στο διάγραμμα Gantt.</p>
+          </div>`;
+      }
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const allDates = [todayStr];
+      ordered.forEach(({ task }) => {
+        if (task.start_date) allDates.push(String(task.start_date).slice(0, 10));
+        if (task.due_date) allDates.push(String(task.due_date).slice(0, 10));
+      });
+      allDates.sort();
+
+      const minDt = new Date(allDates[0] + 'T00:00:00');
+      const maxDt = new Date(allDates[allDates.length - 1] + 'T00:00:00');
+      minDt.setDate(minDt.getDate() - 2);
+      maxDt.setDate(maxDt.getDate() + 3);
+
+      const daysArr = [];
+      const cursor = new Date(minDt);
+      while (cursor <= maxDt && daysArr.length < 180) {
+        const iso = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+        daysArr.push({
+          iso,
+          dayNum: String(cursor.getDate()).padStart(2, '0'),
+          monthNum: String(cursor.getMonth() + 1).padStart(2, '0'),
+          isWeekend: cursor.getDay() === 0 || cursor.getDay() === 6,
+          isToday: iso === todayStr
+        });
+        cursor.setDate(cursor.getDate() + 1);
+      }
+
+      const colWidth = daysArr.length > 45 ? 28 : 36;
+      const totalGridWidth = daysArr.length * colWidth;
+      const todayIndex = daysArr.findIndex(d => d.isToday);
+
+      const headerCells = daysArr.map(d => `
+        <div style="width:${colWidth}px; min-width:${colWidth}px;" class="border-r border-slate-200 text-center py-1 select-none ${d.isToday ? 'bg-red-800 text-white font-extrabold' : (d.isWeekend ? 'bg-slate-100 text-slate-400' : 'bg-slate-50 text-slate-600')}">
+          <div class="text-[9px] leading-none">${d.dayNum}</div>
+          <div class="text-[8px] opacity-80 leading-tight">/${d.monthNum}</div>
+        </div>`).join('');
+
+      const rowsHtml = ordered.map(({ task, isSub }) => {
+        const sIso = String(task.start_date || task.due_date || todayStr).slice(0, 10);
+        const eIso = String(task.due_date || sIso).slice(0, 10);
+        const normStart = sIso <= eIso ? sIso : eIso;
+        const normEnd = sIso <= eIso ? eIso : sIso;
+
+        let startIdx = daysArr.findIndex(d => d.iso >= normStart);
+        if (startIdx < 0) startIdx = 0;
+        let endIdx = -1;
+        for (let i = daysArr.length - 1; i >= 0; i--) {
+          if (daysArr[i].iso <= normEnd) { endIdx = i; break; }
+        }
+        if (endIdx < startIdx) endIdx = startIdx;
+
+        const spanCols = Math.max(1, endIdx - startIdx + 1);
+        const barLeft = startIdx * colWidth + 2;
+        const barWidth = Math.max(colWidth - 4, spanCols * colWidth - 4);
+        const isCompleted = task.status === 'COMPLETED';
+        const dl = getTaskDeadlineBadge(task.due_date);
+        const barBg = getAssigneeBarColor(task.assignee, isCompleted);
+
+        const bgCells = daysArr.map(d => `
+          <div style="width:${colWidth}px; min-width:${colWidth}px;" class="h-full border-r border-slate-100 ${d.isToday ? 'bg-red-50/40' : (d.isWeekend ? 'bg-slate-50/70' : '')}"></div>
+        `).join('');
+
+        return `
+          <div class="flex border-b border-slate-100 hover:bg-slate-50/70 transition items-stretch">
+            <div class="w-56 sm:w-72 shrink-0 sticky left-0 z-10 bg-white border-r border-slate-200 px-2.5 py-2 flex items-center justify-between gap-1.5">
+              <div class="min-w-0 ${isSub ? 'pl-4 border-l-2 border-slate-300' : ''}">
+                <div class="text-xs ${isSub ? 'font-semibold text-slate-700' : 'font-bold text-slate-900'} ${isCompleted ? 'line-through opacity-60' : ''} truncate" title="${escHtml(task.title)}">
+                  ${isSub ? '↳ ' : ''}${escHtml(task.title)}
+                </div>
+                <div class="flex items-center gap-1 mt-0.5">
+                  <span class="text-[9px] font-bold px-1.5 py-0.2 rounded border ${getAssigneeBadgeClass(task.assignee)}">${escHtml(task.assignee)}</span>
+                  <span class="text-[9px] text-slate-400">${formatGrDayMonth(normStart)} → ${formatGrDayMonth(normEnd)}</span>
+                </div>
+              </div>
+              <button type="button" onclick="openTaskModal('${task.id}')" class="text-[10px] text-slate-400 hover:text-red-800 px-1 shrink-0" title="Επεξεργασία">✏️</button>
+            </div>
+            <div class="relative flex items-center" style="width:${totalGridWidth}px; min-width:${totalGridWidth}px; height:44px;">
+              ${bgCells}
+              ${todayIndex >= 0 ? `<div style="left:${todayIndex * colWidth + Math.floor(colWidth / 2)}px;" class="absolute top-0 bottom-0 w-0.5 bg-red-600/70 z-10 pointer-events-none"></div>` : ''}
+              <button type="button" onclick="openTaskModal('${task.id}')"
+                style="left:${barLeft}px; width:${barWidth}px; background-color:${barBg};"
+                title="${escHtml(task.title)} (${escHtml(task.assignee)}) • ${formatGrShortDate(normStart)} → ${formatGrShortDate(normEnd)}"
+                class="absolute z-10 h-6 rounded-lg text-white text-[10px] font-bold px-2 flex items-center gap-1 shadow-xs hover:opacity-90 transition overflow-hidden whitespace-nowrap ${!isCompleted && dl.isOverdue ? 'ring-2 ring-rose-400' : ''}">
+                <span>${isCompleted ? '✓ ' : ''}${formatGrDayMonth(normStart)}–${formatGrDayMonth(normEnd)}</span>
+                ${barWidth > 110 ? `<span class="opacity-90 font-normal truncate">• ${escHtml(task.title)}</span>` : ''}
+              </button>
+            </div>
+          </div>`;
+      }).join('');
+
+      return `
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <h3 class="font-extrabold text-sm text-slate-900">📊 Διάγραμμα Gantt Εργασιών</h3>
+              <p class="text-[11px] text-slate-500">Χρονοδιάγραμμα από ημερομηνία έναρξης έως ημερομηνία εκπνοής (κάθετη κόκκινη γραμμή = Σήμερα).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <div class="hidden sm:flex items-center gap-2 text-[10px] font-bold mr-1">
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs inline-block" style="background:#991b1b"></span>Θάνος</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs inline-block" style="background:#1d4ed8"></span>Γιάννης</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs inline-block" style="background:#6d28d9"></span>Κοινό</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-xs inline-block" style="background:#047857"></span>Άλλος</span>
+              </div>
+              <select onchange="tasksTabState.ganttAssignee = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-1.5 text-xs font-bold bg-slate-50">
+                <option value="ALL" ${tasksTabState.ganttAssignee === 'ALL' ? 'selected' : ''}>Όλοι οι Υπεύθυνοι</option>
+                ${allAssignees.map(a => `<option value="${escHtml(a)}" ${tasksTabState.ganttAssignee === a ? 'selected' : ''}>${escHtml(a)}</option>`).join('')}
+              </select>
+              <label class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1.5 rounded-xl cursor-pointer font-semibold text-slate-700">
+                <input type="checkbox" ${tasksTabState.ganttShowCompleted ? 'checked' : ''} onchange="tasksTabState.ganttShowCompleted = this.checked; render();" class="w-3.5 h-3.5 rounded accent-red-800" />
+                <span>Και ολοκληρωμένες</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-200 rounded-xl">
+            <div style="min-width:${totalGridWidth + 288}px;">
+              <div class="flex border-b border-slate-200 bg-slate-50">
+                <div class="w-56 sm:w-72 shrink-0 sticky left-0 z-20 bg-slate-800 text-white border-r border-slate-700 px-3 py-2 text-[10px] font-extrabold uppercase tracking-wide flex items-center">
+                  Εργασία / Υπεύθυνος
+                </div>
+                <div class="flex">${headerCells}</div>
+              </div>
+              ${rowsHtml}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function renderAdminTasksTab(container) {
+      const allActive = adminTasks.filter(t => t.status !== 'COMPLETED');
+      const allCompleted = adminTasks
+        .filter(t => t.status === 'COMPLETED')
+        .sort((a, b) => String(b.completed_at || '').localeCompare(String(a.completed_at || '')));
+
+      const allAssignees = getAllTaskAssignees();
+      const q = tasksTabState.search.trim().toLowerCase();
+
+      const filteredActive = allActive.filter(t => {
+        if (!matchesTaskAssigneeFilter(t.assignee, tasksTabState.assigneeFilter)) return false;
+        if (tasksTabState.statusFilter === 'OVERDUE') {
+          const dl = getTaskDeadlineBadge(t.due_date);
+          if (!dl.isDueSoon) return false;
+        } else if (tasksTabState.statusFilter === 'PARENTS_ONLY') {
+          if (t.parent_task_id) return false;
+        } else if (tasksTabState.statusFilter === 'SUBS_ONLY') {
+          if (!t.parent_task_id) return false;
+        }
+        if (q) {
+          const updatesTxt = (Array.isArray(t.updates_log) ? t.updates_log : []).map(u => u.text || '').join(' ');
+          const hay = `${t.title || ''} ${t.assignee || ''} ${updatesTxt}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      // Build hierarchical rows for active tasks table
+      const tableRowsData = [];
+      const topFiltered = filteredActive
+        .filter(t => !t.parent_task_id || !filteredActive.some(p => p.id === t.parent_task_id))
+        .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
+
+      topFiltered.forEach(parent => {
+        tableRowsData.push({ task: parent, isSub: false });
+        const children = filteredActive
+          .filter(c => c.parent_task_id === parent.id)
+          .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
+        children.forEach(ch => tableRowsData.push({ task: ch, isSub: true }));
+      });
+
+      const overdueCount = allActive.filter(t => getTaskDeadlineBadge(t.due_date).isOverdue).length;
+      const dueSoonCount = allActive.filter(t => {
+        const dl = getTaskDeadlineBadge(t.due_date);
+        return !dl.isOverdue && dl.isDueSoon;
+      }).length;
+
+      const fallbackBanner = tasksUsingFallback ? `
+        <div class="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 text-xs text-amber-950 space-y-2 shadow-sm">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+              <p class="font-extrabold">ℹ️ Τοπική Αποθήκευση Tasks (για κοινό συγχρονισμό Θάνου &amp; Γιάννη χρειάζεται 1 φορά το SQL στο Supabase)</p>
+              <p class="text-[11px] text-amber-800">Μέχρι να τρέξεις το SQL στο Supabase SQL Editor, οι εργασίες αποθηκεύονται κανονικά σε αυτή τη συσκευή.</p>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" onclick="copyTextToClipboard(ADMIN_TASKS_SQL, 'Το SQL για τον πίνακα admin_tasks αντιγράφηκε!')" class="px-3 py-1.5 rounded-xl bg-amber-800 text-white font-bold text-xs shadow-sm">📋 Αντιγραφή SQL</button>
+              <button type="button" onclick="document.getElementById('tasksSqlPreview').classList.toggle('hidden')" class="px-2.5 py-1.5 rounded-xl border border-amber-300 bg-white text-amber-900 font-bold text-xs">Προβολή SQL</button>
+            </div>
+          </div>
+          <pre id="tasksSqlPreview" class="hidden bg-slate-900 text-emerald-300 p-3 rounded-xl text-[10px] overflow-x-auto font-mono">${escHtml(ADMIN_TASKS_SQL)}</pre>
+        </div>` : (getLocalFallbackTasks().length > 0 ? `
+        <div class="bg-blue-50 border border-blue-200 rounded-2xl p-3 text-xs text-blue-950 flex flex-wrap justify-between items-center gap-2">
+          <span>Βρέθηκαν <strong>${getLocalFallbackTasks().length}</strong> τοπικές εργασίες που δεν έχουν μεταφερθεί ακόμα στο Supabase.</span>
+          <button type="button" onclick="syncLocalTasksToSupabase()" class="px-3 py-1.5 rounded-xl bg-blue-700 text-white font-bold text-xs">☁️ Μεταφορά στο Supabase</button>
+        </div>` : '');
+
+      const tableRowsHtml = tableRowsData.map(({ task, isSub }) => {
+        const dl = getTaskDeadlineBadge(task.due_date);
+        const parentObj = task.parent_task_id ? adminTasks.find(p => p.id === task.parent_task_id) : null;
+        const allSubs = adminTasks.filter(c => c.parent_task_id === task.id);
+        const doneSubs = allSubs.filter(c => c.status === 'COMPLETED').length;
+        const updates = Array.isArray(task.updates_log) ? task.updates_log : [];
+
+        const updatesHtml = updates.length
+          ? `<div class="space-y-1 max-h-28 overflow-y-auto pr-1 text-left mb-1.5">
+              ${updates.slice().reverse().map(u => `
+                <div class="text-[11px] leading-snug bg-slate-50 border border-slate-100 rounded-lg px-2 py-1">
+                  <span class="font-extrabold text-red-800 text-[10px]">[${escHtml(formatGrDayMonth(u.date))}${u.author ? ' • ' + escHtml(u.author) : ''}]</span>
+                  <span class="text-slate-800 ml-1">${escHtml(u.text)}</span>
+                </div>`).join('')}
+            </div>`
+          : '<p class="text-[10px] text-slate-400 italic mb-1 text-left">Χωρίς καταγεγραμμένες εξελίξεις</p>';
+
+        return `
+          <tr class="align-top ${isSub ? 'bg-slate-50/60 hover:bg-slate-100/70' : 'bg-white hover:bg-slate-50/80'}">
+            <td class="border border-slate-200 px-3 py-2.5 text-left min-w-[240px] max-w-[360px]">
+              <div class="${isSub ? 'pl-4 border-l-2 border-red-300' : ''}">
+                ${isSub && parentObj ? `<div class="text-[10px] font-bold text-slate-500 mb-0.5">↳ Επιμέρους της: <span class="text-red-800">${escHtml(parentObj.title)}</span></div>` : ''}
+                <div class="font-bold text-xs sm:text-sm text-slate-900 break-words">${escHtml(task.title)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                  ${allSubs.length > 0 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 border border-indigo-200">📂 ${doneSubs}/${allSubs.length} επιμέρους</span>` : ''}
+                  ${!task.parent_task_id ? `<button type="button" onclick="openTaskModal('', '${task.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-red-800 border border-slate-200 transition">+ Επιμέρους εργασία</button>` : ''}
+                </div>
+              </div>
+            </td>
+            <td class="border border-slate-200 px-2.5 py-2.5 text-center whitespace-nowrap">
+              <span class="text-xs font-extrabold px-2.5 py-1 rounded-full border ${getAssigneeBadgeClass(task.assignee)}">${escHtml(task.assignee)}</span>
+            </td>
+            <td class="border border-slate-200 px-2.5 py-2.5 text-center whitespace-nowrap">
+              <div class="font-extrabold text-xs text-slate-900">📅 ${formatGrShortDate(task.due_date)}</div>
+              <div class="mt-1"><span class="text-[10px] px-2 py-0.5 rounded-full border ${dl.cls}">${dl.text}</span></div>
+              ${task.start_date ? `<div class="text-[9px] text-slate-400 mt-1">Έναρξη: ${formatGrShortDate(task.start_date)}</div>` : ''}
+            </td>
+            <td class="border border-slate-200 px-2.5 py-2.5 min-w-[270px] max-w-[380px]">
+              ${updatesHtml}
+              <div class="flex gap-1">
+                <input id="task_upd_inp_${task.id}" type="text" onkeydown="if(event.key==='Enter'){event.preventDefault();quickAddTaskUpdate('${task.id}');}" placeholder="+ Νέα εξέλιξη..." class="flex-1 border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white outline-none focus:border-red-800" />
+                <button type="button" onclick="quickAddTaskUpdate('${task.id}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-red-800 text-white text-[11px] font-bold shrink-0" title="Προσθήκη εξέλιξης">+</button>
+              </div>
+            </td>
+            <td class="border border-slate-200 px-2.5 py-2.5 text-center whitespace-nowrap">
+              <div class="flex flex-col items-center gap-1.5">
+                <button type="button" onclick="completeAdminTask('${task.id}')" class="w-full px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs active:scale-95 transition">
+                  ✓ Ολοκλήρωση Εργασίας
+                </button>
+                <div class="flex gap-1.5 w-full justify-center">
+                  <button type="button" onclick="openTaskModal('${task.id}')" class="flex-1 py-1 px-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700" title="Επεξεργασία">✏️ Επεξ.</button>
+                  <button type="button" onclick="deleteAdminTask('${task.id}')" class="py-1 px-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700" title="Διαγραφή">🗑️</button>
+                </div>
+              </div>
+            </td>
+          </tr>`;
+      }).join('');
+
+      // Συγκεντρωτικά Ενεργές Υποχρεώσεις ανά Άτομο
+      const peopleSet = new Set(['Γιάννης', 'Θάνος']);
+      allActive.forEach(t => {
+        const a = String(t.assignee || '').trim();
+        if (a && a !== 'Γιάννης & Θάνος') peopleSet.add(a);
+      });
+      const peopleCardsHtml = Array.from(peopleSet).map(person => {
+        const personTasks = allActive
+          .filter(t => matchesTaskAssigneeFilter(t.assignee, person))
+          .sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')));
+        const personOverdue = personTasks.filter(t => getTaskDeadlineBadge(t.due_date).isOverdue).length;
+
+        const itemsHtml = personTasks.length
+          ? personTasks.map(t => {
+              const dl = getTaskDeadlineBadge(t.due_date);
+              const parentObj = t.parent_task_id ? adminTasks.find(p => p.id === t.parent_task_id) : null;
+              const isShared = t.assignee === 'Γιάννης & Θάνος';
+              return `
+                <div class="flex items-start justify-between gap-2 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 rounded-xl p-2.5 text-xs transition">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 break-words">
+                      ${parentObj ? `<span class="text-slate-400 font-semibold">↳ [${escHtml(parentObj.title)}] </span>` : ''}
+                      ${escHtml(t.title)}
+                      ${isShared ? `<span class="ml-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-purple-100 text-purple-800">Κοινή</span>` : ''}
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span class="font-bold text-slate-700 text-[11px]">📅 Εκπνοή: ${formatGrShortDate(t.due_date)}</span>
+                      <span class="text-[10px] px-1.5 py-0.2 rounded-full border ${dl.cls}">${dl.text}</span>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" onclick="openTaskModal('${t.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[10px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία">✏️</button>
+                    <button type="button" onclick="completeAdminTask('${t.id}')" class="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-bold" title="Ολοκλήρωση Εργασίας">✓</button>
+                  </div>
+                </div>`;
+            }).join('')
+          : '<p class="text-xs text-slate-400 py-4 text-center">Καμία ενεργή υποχρέωση.</p>';
+
+        return `
+          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            <div class="flex justify-between items-center gap-2 border-b border-slate-100 pb-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full border ${getAssigneeBadgeClass(person)}">👤 ${escHtml(person)}</span>
+                <span class="text-xs font-bold text-slate-600">${personTasks.length} ενεργές</span>
+              </div>
+              ${personOverdue > 0 ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800">🔴 ${personOverdue} εκπρόθεσμες</span>` : ''}
+            </div>
+            <div class="space-y-1.5 max-h-80 overflow-y-auto pr-0.5">${itemsHtml}</div>
+          </div>`;
+      }).join('');
+
+      // Ιστορικό Ολοκληρωμένων Εργασιών
+      const historyRowsHtml = allCompleted.map(t => {
+        const parentObj = t.parent_task_id ? adminTasks.find(p => p.id === t.parent_task_id) : null;
+        const compDateStr = t.completed_at ? String(t.completed_at).slice(0, 10) : '';
+        const onTime = compDateStr && t.due_date ? compDateStr <= String(t.due_date).slice(0, 10) : true;
+        const updates = Array.isArray(t.updates_log) ? t.updates_log : [];
+        const updatesSummary = updates.length
+          ? updates.map(u => `[${formatGrDayMonth(u.date)}] ${u.text}`).join(' • ')
+          : '—';
+
+        return `
+          <tr class="border-b border-slate-100 hover:bg-slate-50/80 text-xs">
+            <td class="px-3 py-2.5 text-left">
+              ${parentObj ? `<div class="text-[10px] text-slate-400">↳ Επιμέρους της: ${escHtml(parentObj.title)}</div>` : ''}
+              <div class="font-bold text-slate-800">${escHtml(t.title)}</div>
+              ${updates.length ? `<div class="text-[11px] text-slate-500 mt-0.5">${escHtml(updatesSummary)}</div>` : ''}
+            </td>
+            <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full border ${getAssigneeBadgeClass(t.assignee)}">${escHtml(t.assignee)}</span>
+            </td>
+            <td class="px-2.5 py-2.5 text-center whitespace-nowrap text-slate-600">
+              ${formatGrShortDate(t.due_date)}
+            </td>
+            <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+              <div class="font-bold text-emerald-700">✓ ${formatGrShortDate(compDateStr)}</div>
+              <span class="text-[9px] font-bold px-1.5 py-0.2 rounded ${onTime ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${onTime ? 'Εντός προθεσμίας' : 'Μετά την εκπνοή'}</span>
+            </td>
+            <td class="px-2.5 py-2.5 text-right whitespace-nowrap space-x-1">
+              <button type="button" onclick="reopenAdminTask('${t.id}')" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700" title="Επαναφορά στα ενεργά">↩️ Επαναφορά</button>
+              <button type="button" onclick="deleteAdminTask('${t.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700" title="Οριστική διαγραφή">🗑️</button>
+            </td>
+          </tr>`;
+      }).join('');
+
+      container.innerHTML = `
+        <!-- Top Header & KPI Summary -->
+        <div class="flex flex-wrap justify-between items-center gap-2.5">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">✅ Tasks &amp; Παρακολούθηση Εργασιών</h2>
+            <p class="text-xs text-slate-500">
+              Ενεργές: <strong class="text-slate-900">${allActive.length}</strong> •
+              Εκπρόθεσμες: <strong class="text-rose-700">${overdueCount}</strong> •
+              Λήγουν σύντομα (≤3 ημ.): <strong class="text-amber-700">${dueSoonCount}</strong> •
+              Ιστορικό ολοκληρωμένων: <strong class="text-emerald-700">${allCompleted.length}</strong>
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="exportSingleSheet('tasks')" class="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs shadow-xs">
+              📥 Excel Tasks
+            </button>
+            <button type="button" onclick="openTaskModal()" class="px-4 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs sm:text-sm shadow-sm active:scale-95 transition">
+              + Νέα Εργασία
+            </button>
+          </div>
+        </div>
+
+        ${fallbackBanner}
+
+        <!-- Filters Bar -->
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <input id="tasksSearchInp" type="text" value="${escHtml(tasksTabState.search)}" oninput="tasksTabState.search = this.value; render(); const el=document.getElementById('tasksSearchInp'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση περιγραφής ή εξέλιξης..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+          <select onchange="tasksTabState.assigneeFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-slate-50">
+            <option value="ALL" ${tasksTabState.assigneeFilter === 'ALL' ? 'selected' : ''}>Όλοι οι Υπεύθυνοι (${allActive.length})</option>
+            ${allAssignees.map(a => `<option value="${escHtml(a)}" ${tasksTabState.assigneeFilter === a ? 'selected' : ''}>${escHtml(a)}</option>`).join('')}
+          </select>
+          <select onchange="tasksTabState.statusFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-slate-50">
+            <option value="ALL" ${tasksTabState.statusFilter === 'ALL' ? 'selected' : ''}>Όλες οι Ενεργές Εργασίες</option>
+            <option value="OVERDUE" ${tasksTabState.statusFilter === 'OVERDUE' ? 'selected' : ''}>⚠️ Εκπρόθεσμες ή Λήγουν Σύντομα</option>
+            <option value="PARENTS_ONLY" ${tasksTabState.statusFilter === 'PARENTS_ONLY' ? 'selected' : ''}>Μόνο Κύριες Εργασίες</option>
+            <option value="SUBS_ONLY" ${tasksTabState.statusFilter === 'SUBS_ONLY' ? 'selected' : ''}>Μόνο Επιμέρους Εργασίες</option>
+          </select>
+        </div>
+
+        <!-- 1. Πίνακας Ενεργών Εργασιών & Εξελίξεων -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead class="bg-slate-800 text-white text-[11px] uppercase tracking-wide">
+                <tr>
+                  <th class="border border-slate-700 px-3 py-2.5 text-left">Περιγραφή Εργασίας &amp; Επιμέρους</th>
+                  <th class="border border-slate-700 px-2.5 py-2.5 text-center">Υπεύθυνος</th>
+                  <th class="border border-slate-700 px-2.5 py-2.5 text-center">Ημ/νία Εκπνοής</th>
+                  <th class="border border-slate-700 px-2.5 py-2.5 text-left">Εξελίξεις</th>
+                  <th class="border border-slate-700 px-2.5 py-2.5 text-center">Ενέργειες</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${tableRowsHtml || '<tr><td colspan="5" class="text-center text-slate-400 py-8">Δεν υπάρχουν ενεργές εργασίες. Πάτα «+ Νέα Εργασία» για να προσθέσεις.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 2. Συγκεντρωτικά Ενεργά ανά Άτομο -->
+        <div class="space-y-2.5">
+          <h3 class="font-extrabold text-sm text-slate-900">👤 Συγκεντρωτικά Ενεργές Υποχρεώσεις ανά Άτομο (με Ημερομηνίες)</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${peopleCardsHtml}
+          </div>
+        </div>
+
+        <!-- 3. Διάγραμμα Gantt -->
+        ${buildTasksGanttHtml(adminTasks)}
+
+        <!-- 4. Ιστορικό Ολοκληρωμένων Εργασιών -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 flex flex-wrap justify-between items-center gap-2 border-b border-slate-100 bg-slate-50/70">
+            <div>
+              <h3 class="font-extrabold text-sm text-slate-900">📜 Ιστορικό Ολοκληρωμένων Εργασιών (${allCompleted.length})</h3>
+              <p class="text-[11px] text-slate-500">Όλες οι εργασίες που ολοκληρώθηκαν διατηρούνται εδώ με τις εξελίξεις και τις ημερομηνίες τους.</p>
+            </div>
+            <button type="button" onclick="tasksTabState.showHistory = !tasksTabState.showHistory; render();" class="px-3 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700">
+              ${tasksTabState.showHistory ? 'Απόκρυψη Ιστορικού' : 'Εμφάνιση Ιστορικού'}
+            </button>
+          </div>
+          ${tasksTabState.showHistory ? `
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs border-collapse">
+                <thead class="bg-slate-100 text-slate-700 text-[10px] uppercase border-b border-slate-200">
+                  <tr>
+                    <th class="px-3 py-2 text-left">Περιγραφή &amp; Εξελίξεις</th>
+                    <th class="px-2.5 py-2 text-center">Υπεύθυνος</th>
+                    <th class="px-2.5 py-2 text-center">Εκπνοή</th>
+                    <th class="px-2.5 py-2 text-center">Ολοκληρώθηκε</th>
+                    <th class="px-2.5 py-2 text-right">Ενέργειες</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${historyRowsHtml || '<tr><td colspan="5" class="text-center text-slate-400 py-6">Δεν υπάρχουν ακόμα ολοκληρωμένες εργασίες στο ιστορικό.</td></tr>'}
+                </tbody>
+              </table>
+            </div>` : ''}
+        </div>`;
+    }
+
+checkSession();
     }
 
     async function handleLogout() {
@@ -1753,6 +2868,8 @@
         if (promoBtn) promoBtn.classList.remove('hidden');
         const revBtnInit = document.getElementById('reviewsHeaderBtn');
         if (revBtnInit) revBtnInit.classList.remove('hidden');
+        const tasksBtnInit = document.getElementById('tasksHeaderBtn');
+        if (tasksBtnInit) tasksBtnInit.classList.remove('hidden');
         const activeTutors = tutors.filter(t => t.is_active !== false);
         sel.innerHTML = activeTutors.map(t => `<option value="${t.id}">${t.short_name}</option>`).join('');
         currentTutorId = userProfile.id;
@@ -1777,6 +2894,8 @@
         if (promoBtn) promoBtn.classList.add('hidden');
         const revBtnHide = document.getElementById('reviewsHeaderBtn');
         if (revBtnHide) revBtnHide.classList.add('hidden');
+        const tasksBtnHide = document.getElementById('tasksHeaderBtn');
+        if (tasksBtnHide) tasksBtnHide.classList.add('hidden');
         sel.classList.add('hidden');
         badge.textContent = userProfile.short_name;
         badge.classList.remove('hidden');
@@ -1884,6 +3003,8 @@
         .order('created_at', { ascending: false });
       dbNotifications = nData || [];
       updateNotifBadge();
+
+      await loadAdminTasks();
     }
 
     const NTFY_TOPIC = 'proosi-lessons-749281';
@@ -2177,6 +3298,8 @@
         if (promoBtn) promoBtn.classList.remove('hidden');
         const revBtnTog1 = document.getElementById('reviewsHeaderBtn');
         if (revBtnTog1) revBtnTog1.classList.remove('hidden');
+        const tasksBtnTog1 = document.getElementById('tasksHeaderBtn');
+        if (tasksBtnTog1) tasksBtnTog1.classList.remove('hidden');
         currentTab = 'admin_cash';
       } else {
         const activeTutors = tutors.filter(t => t.is_active !== false);
@@ -2192,6 +3315,8 @@
         if (promoBtn) promoBtn.classList.add('hidden');
         const revBtnTog2 = document.getElementById('reviewsHeaderBtn');
         if (revBtnTog2) revBtnTog2.classList.add('hidden');
+        const tasksBtnTog2 = document.getElementById('tasksHeaderBtn');
+        if (tasksBtnTog2) tasksBtnTog2.classList.add('hidden');
         currentTab = 'active';
       }
       renderNav();
@@ -2536,7 +3661,7 @@
       const container = document.getElementById('content');
       const mainEl = document.getElementById('mainContainer');
       if (mainEl) {
-        const isWide = appMode === 'admin' && (currentTab === 'admin_requests' || currentTab === 'admin_courses' || currentTab === 'admin_kpis' || currentTab === 'admin_fin_model');
+        const isWide = appMode === 'admin' && (currentTab === 'admin_requests' || currentTab === 'admin_courses' || currentTab === 'admin_kpis' || currentTab === 'admin_fin_model' || currentTab === 'admin_tasks');
         mainEl.className = isWide
           ? 'w-full max-w-[1600px] mx-auto px-2.5 sm:px-4 py-3 space-y-3'
           : 'max-w-5xl mx-auto p-4 space-y-4';
@@ -4636,6 +5761,10 @@
         else if (currentTab === 'admin_reviews') {
           renderAdminReviewsTab(container);
         }
+
+        else if (currentTab === 'admin_tasks') {
+          renderAdminTasksTab(container);
+        }
       }
     }
 
@@ -4932,7 +6061,7 @@
       if (warnEl) warnEl.classList.toggle('hidden', bccStr.length < 1500);
     }
 
-    const UNSUBSCRIBE_LINK = 'https://proositechnical-bot.github.io/proosistem/?unsubscribe=1';
+    const UNSUBSCRIBE_LINK = 'https://proosistemapp.gr/?unsubscribe=1';
 
     async function toggleAdminUnsubscribe(emailLower, doUnsub) {
       if (doUnsub) {
@@ -7809,7 +8938,24 @@ info@proosistem.gr | www.proosistem.gr`;
         'Εφεδρικός Καθηγητής': c.backup_tutor || ''
       }));
 
-      return { requests: reqRows, income: incomeRows, expenses: expenseRows, payments: allPayRows, tutors: tutorRows, students: studentRows, logs: logRows, courses: courseRows };
+      const taskRows = adminTasks.map(t => {
+        const parent = t.parent_task_id ? adminTasks.find(p => p.id === t.parent_task_id) : null;
+        const updatesStr = (Array.isArray(t.updates_log) ? t.updates_log : [])
+          .map(u => `[${u.date || ''}${u.author ? ' - ' + u.author : ''}] ${u.text || ''}`)
+          .join(' | ');
+        return {
+          'Κατάσταση': t.status === 'COMPLETED' ? 'ΟΛΟΚΛΗΡΩΜΕΝΗ' : 'ΕΝΕΡΓΗ',
+          'Περιγραφή Εργασίας': t.title || '',
+          'Επιμέρους της': parent ? parent.title : '— (Κύρια)',
+          'Υπεύθυνος': t.assignee || '',
+          'Ημ/νία Έναρξης': t.start_date || '',
+          'Ημ/νία Εκπνοής': t.due_date || '',
+          'Ημ/νία Ολοκλήρωσης': t.completed_at ? String(t.completed_at).slice(0, 10) : '',
+          'Εξελίξεις': updatesStr
+        };
+      });
+
+      return { requests: reqRows, income: incomeRows, expenses: expenseRows, payments: allPayRows, tutors: tutorRows, students: studentRows, logs: logRows, courses: courseRows, tasks: taskRows };
     }
 
     function exportSingleSheet(key) {
@@ -7823,7 +8969,8 @@ info@proosistem.gr | www.proosistem.gr`;
         tutors: ['Καθηγητές', 'PROOSI_Kathigites'],
         students: ['Φοιτητές', 'PROOSI_Foitites'],
         courses: ['Μαθήματα Σχολών', 'PROOSI_Mathimata_Sxolon'],
-        logs: ['Ημερολόγιο', 'PROOSI_Imerologio']
+        logs: ['Ημερολόγιο', 'PROOSI_Imerologio'],
+        tasks: ['Tasks', 'PROOSI_Tasks']
       };
       const [sheetName, fileBase] = mapNames[key];
       const wb = XLSX.utils.book_new();
@@ -7846,6 +8993,7 @@ info@proosistem.gr | www.proosistem.gr`;
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.students), 'Φοιτητές');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.tutors), 'Καθηγητές');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.courses), 'Μαθήματα Σχολών');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(data.tasks), 'Tasks');
       const today = new Date().toISOString().slice(0, 10);
       XLSX.writeFile(wb, `PROOSI_FULL_BACKUP_${today}.xlsx`);
       localStorage.setItem('proosi_last_backup_at', today);
