@@ -3636,8 +3636,50 @@
             .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
           const uniOwed = +(uniEarnedTotal - uniPaidTotal).toFixed(2);
 
-          // Καθαρό Ταμείο (θεωρητικό) αν γίνονταν όλες οι εισπράξεις & πληρωμές (συμπερ. Unistudents)
-          const theoreticalCash = +(cashNow + totalStudentDebt - totalTutorOwed - Math.max(0, uniOwed)).toFixed(2);
+          // Δεσμευμένες αμοιβές καθηγητών για τις μη καταχωρημένες ώρες ενεργών πακέτων
+          let pendingPkgTutorOwed = 0;
+          let pendingPkgHours = 0;
+          const pkgGroupMaxRem = {};
+          const pkgTutorReserveByTutor = {};
+
+          requests.forEach(r => {
+            const pkgHrs = Number(r.package_hours || 0);
+            if (pkgHrs <= 0) return;
+            if (r.status !== 'OK' && !(r.status === 'ΕΚΚΡΕΜΕΣ' && Number(r.upfront_charge || 0) > 0)) return;
+
+            const usedHrs = getUsedHoursForRequest(r.id);
+            const remHrs = Math.max(0, +(pkgHrs - usedHrs).toFixed(2));
+            if (remHrs <= 0) return;
+
+            let grpSize = 1;
+            if (r.group_id) {
+              grpSize = Math.max(1, requests.filter(m => m.group_id === r.group_id && m.status === 'OK').length);
+              pkgGroupMaxRem[r.group_id] = Math.max(pkgGroupMaxRem[r.group_id] || 0, remHrs);
+            } else {
+              const rLogs = logs.filter(l => l.request_id === r.id && !l.is_promo && l.category !== 'ΑΚΥΡΩΣΗ ΤΕΛ. ΣΤΙΓΜΗΣ' && Number(l.hours || 0) > 0);
+              if (rLogs.length > 0 && Number(rLogs[0].num_students || 0) > 0) {
+                grpSize = Number(rLogs[0].num_students);
+              } else if (pkgHrs > 1) {
+                grpSize = 2; // Τα πακέτα αφορούν τμήματα 2+ ατόμων
+              }
+              pendingPkgHours = +(pendingPkgHours + remHrs).toFixed(2);
+            }
+
+            const estTutorCost = +(remHrs * getTutorHourlyForGroup(grpSize)).toFixed(2);
+            pendingPkgTutorOwed = +(pendingPkgTutorOwed + estTutorCost).toFixed(2);
+            if (r.tutor_id) {
+              pkgTutorReserveByTutor[r.tutor_id] = +((pkgTutorReserveByTutor[r.tutor_id] || 0) + estTutorCost).toFixed(2);
+            }
+          });
+
+          Object.values(pkgGroupMaxRem).forEach(hrs => {
+            pendingPkgHours = +(pendingPkgHours + hrs).toFixed(2);
+          });
+          pendingPkgTutorOwed = +pendingPkgTutorOwed.toFixed(2);
+          pendingPkgHours = +pendingPkgHours.toFixed(2);
+
+          // Καθαρό Ταμείο (θεωρητικό) αν γίνονταν όλες οι εισπράξεις & πληρωμές (συμπερ. Unistudents & αμοιβές υπόλοιπων ωρών πακέτων)
+          const theoreticalCash = +(cashNow + totalStudentDebt - totalTutorOwed - pendingPkgTutorOwed - Math.max(0, uniOwed)).toFixed(2);
 
           const debtsCard = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
@@ -3677,9 +3719,12 @@
 
           const tutorsCard = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5 shadow-sm">
-              <div class="flex justify-between items-center">
-                <h3 class="font-bold text-sm text-slate-800">Υπόλοιπα Καθηγητών</h3>
-                <span class="text-xs font-extrabold text-red-700">${totalTutorOwed} €</span>
+              <div class="flex justify-between items-start gap-2">
+                <div>
+                  <h3 class="font-bold text-sm text-slate-800">Υπόλοιπα Καθηγητών</h3>
+                  ${pendingPkgTutorOwed > 0 ? `<p class="text-[11px] font-semibold text-indigo-700 mt-0.5">📦 + Δεσμευμένες σε ώρες πακέτων: <strong>${pendingPkgTutorOwed} €</strong> (${pendingPkgHours} ώρ.)</p>` : ''}
+                </div>
+                <span class="text-xs font-extrabold text-red-700 shrink-0">${totalTutorOwed} €</span>
               </div>
               ${tutorOwed.length ? tutorOwed.map(t => {
                 const frontedAmt = getTutorFrontedTotal(t.id);
@@ -3688,6 +3733,7 @@
                   <div>
                     <p class="font-bold text-sm">${t.short_name}</p>
                     ${frontedAmt > 0 ? `<p class="text-[10px] font-semibold text-indigo-700">💳 Περιλαμβάνει ${frontedAmt}€ από πληρωμές/έξοδα</p>` : ''}
+                    ${(pkgTutorReserveByTutor[t.id] || 0) > 0 ? `<p class="text-[10px] font-semibold text-slate-500">📦 + ${pkgTutorReserveByTutor[t.id]}€ κρατημένα για υπόλ. ώρες πακέτων</p>` : ''}
                   </div>
                   <div class="flex items-center gap-2 shrink-0">
                     <span class="font-extrabold text-red-700 text-sm">${t.bal}€</span>
@@ -3706,7 +3752,8 @@
               <div class="bg-slate-900 text-white rounded-2xl p-3.5">
                 <p class="text-[11px] text-slate-300">Καθαρό Ταμείο (Θεωρ.)</p>
                 <p class="text-xl font-extrabold mt-0.5">${theoreticalCash} €</p>
-                <p class="text-[9px] text-slate-400">Ταμείο + Οφειλές − Καθηγ. − Uni</p>
+                <p class="text-[9px] text-slate-400 leading-tight">Ταμείο + Οφειλές − Καθηγ. − Uni${pendingPkgTutorOwed > 0 ? ` − Πακέτα (${pendingPkgTutorOwed}€)` : ''}</p>
+                ${pendingPkgTutorOwed > 0 ? `<p class="text-[9px] text-amber-300/90 mt-0.5 leading-tight">Κράτηση αμοιβών: ${pendingPkgTutorOwed}€ (${pendingPkgHours} ώρ.)</p>` : ''}
               </div>
               <div class="bg-white rounded-2xl p-3.5 border border-slate-200">
                 <p class="text-[11px] text-slate-500">${selectedPeriod === 'ALL' ? 'Συνολικός Τζίρος' : 'Τζίρος Περιόδου'}</p>
@@ -4434,8 +4481,8 @@
                   </div>
                   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
                     <p class="font-bold text-slate-900">Καθαρό Ταμείο (Θεωρητικό)</p>
-                    <p class="font-mono text-[11px] text-red-800 mt-0.5">Τρέχον Ταμείο + Οφειλές Φοιτητών − Υπόλοιπα Καθηγητών</p>
-                    <p class="text-slate-500 mt-1">Δείχνει πόσα χρήματα θα έμεναν καθαρά στο ταμείο αν αυτή τη στιγμή πληρώνονταν όλες οι εκκρεμείς οφειλές φοιτητών και εξοφλούνταν όλοι οι καθηγητές.</p>
+                    <p class="font-mono text-[11px] text-red-800 mt-0.5">Τρέχον Ταμείο + Οφειλές Φοιτητών − Υπόλοιπα Καθηγητών − Υπόλοιπο Unistudents − Δεσμευμένες Αμοιβές Πακέτων</p>
+                    <p class="text-slate-500 mt-1">Δείχνει πόσα χρήματα μένουν καθαρά στο ταμείο αφού εισπραχθούν οι εκκρεμείς οφειλές φοιτητών, εξοφληθούν οι καθηγητές και το Unistudents, και αφαιρεθούν προκαταβολικά οι εκτιμώμενες αμοιβές των καθηγητών για τις μη καταχωρημένες ώρες ενεργών πακέτων. Καθώς καταχωρούνται ώρες πακέτου, το ποσό μεταφέρεται από τις δεσμευμένες αμοιβές στα Υπόλοιπα Καθηγητών χωρίς να «φουσκώνει» αρχικά το Καθαρό Ταμείο.</p>
                   </div>
                   <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
                     <p class="font-bold text-slate-900">Τζίρος Περιόδου / Συνολικός Τζίρος</p>
