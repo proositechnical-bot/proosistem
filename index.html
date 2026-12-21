@@ -3021,7 +3021,7 @@
           const filterBar = `
             <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm space-y-2">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <input type="text" value="${tutorPendingSearch}" oninput="tutorPendingSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή ή μαθήματος..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50" />
+                <input id="tutorPendingSearchInput" type="text" value="${escHtml(tutorPendingSearch)}" oninput="tutorPendingSearch = this.value; renderKeepingFocus('tutorPendingSearchInput');" placeholder="🔍 Αναζήτηση φοιτητή ή μαθήματος..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50" />
                 <select onchange="tutorPendingSemFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                   ${buildPeriodOptionsHtml(tutorPendingSemFilter, true)}
                 </select>
@@ -3627,7 +3627,7 @@
                       </th>
                       <th class="border border-slate-700 px-2 py-2 min-w-[135px]">
                         <div>Μάθημα</div>
-                        <input id="reqInlineSearch" type="text" value="${reqFilterSearch}" oninput="reqFilterSearch = this.value; render(); const el=document.getElementById('reqInlineSearch'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση..." class="w-full mt-1 bg-slate-700 text-white placeholder-slate-400 border border-slate-600 rounded px-1.5 py-0.5 text-[10px] font-normal outline-none focus:border-amber-400" />
+                        <input id="reqInlineSearch" type="text" value="${reqFilterSearch}" oninput="reqFilterSearch = this.value; renderKeepingFocus('reqInlineSearch');" placeholder="🔍 Αναζήτηση..." class="w-full mt-1 bg-slate-700 text-white placeholder-slate-400 border border-slate-600 rounded px-1.5 py-0.5 text-[10px] font-normal outline-none focus:border-amber-400" />
                       </th>
                       <th class="border border-slate-700 px-2 py-2 min-w-[95px]">
                         <div>Καθηγητής</div>
@@ -4075,49 +4075,14 @@
           const allDepts = getAllDepartmentsList(courseFilterInst);
           const allCourseTutors = Array.from(new Set(schoolCourses.map(c => c.primary_tutor).filter(Boolean))).sort();
 
-          const q = courseFilterSearch.trim().toLowerCase();
-          const filtered = schoolCourses.filter(c => {
-            if (courseFilterInst !== 'ALL' && c.institution !== courseFilterInst) return false;
-            if (courseFilterDept !== 'ALL' && c.department !== courseFilterDept) return false;
-            if (courseFilterTutor === 'NONE') {
-              if (c.primary_tutor) return false;
-            } else if (courseFilterTutor !== 'ALL' && c.primary_tutor !== courseFilterTutor) {
-              return false;
-            }
-            if (q) {
-              const hay = `${c.institution || ''} ${c.department || ''} ${c.course_title || ''} ${c.primary_tutor || ''} ${c.backup_tutor || ''} ${c.direction || ''}`.toLowerCase();
-              if (!hay.includes(q)) return false;
-            }
-            return true;
-          });
-
           const totalWithTutor = schoolCourses.filter(c => c.primary_tutor).length;
           const totalWithoutTutor = schoolCourses.length - totalWithTutor;
-          const shown = filtered.slice(0, courseDisplayLimit);
-
-          const rowsHtml = shown.map(c => `
-            <tr class="border-b border-slate-100 hover:bg-slate-50/80">
-              <td class="px-2.5 py-2 font-bold text-slate-800 whitespace-nowrap">${c.institution}</td>
-              <td class="px-2.5 py-2 text-slate-600 max-w-[180px] truncate" title="${c.department}">${c.department}</td>
-              <td class="px-2.5 py-2 font-semibold text-slate-900 max-w-[260px]">${c.course_title}</td>
-              <td class="px-2.5 py-2 text-[11px] text-slate-500 whitespace-nowrap">${c.course_semester || '—'}</td>
-              <td class="px-2.5 py-2 whitespace-nowrap">
-                ${c.primary_tutor
-                  ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800">${c.primary_tutor}</span>`
-                  : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">Χωρίς Καθηγητή</span>`}
-              </td>
-              <td class="px-2.5 py-2 whitespace-nowrap text-[11px] text-slate-600">${c.backup_tutor || '—'}</td>
-              <td class="px-2.5 py-2 whitespace-nowrap text-right space-x-1">
-                <button onclick="openCourseModal('${c.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">✏️</button>
-                <button onclick="deleteSchoolCourse('${c.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700">🗑</button>
-              </td>
-            </tr>`).join('');
 
           container.innerHTML = `
             <div class="flex flex-wrap justify-between items-center gap-2">
               <div>
                 <h2 class="text-lg font-extrabold text-slate-900">Μαθήματα Σχολών</h2>
-                <p class="text-xs text-slate-500">Σύνολο: <strong>${schoolCourses.length}</strong> • Με καθηγητή: <strong class="text-emerald-700">${totalWithTutor}</strong> • Χωρίς καθηγητή: <strong class="text-rose-700">${totalWithoutTutor}</strong></p>
+                <p class="text-xs text-slate-500">Σύνολο: <strong>${schoolCourses.length}</strong> • Με καθηγητή: <strong class="text-emerald-700">${totalWithTutor}</strong> • Χωρίς καθηγητή: <strong class="text-rose-700">${totalWithoutTutor}</strong><span id="adminCoursesMatchCount"></span></p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button onclick="openManageInstDeptModal()" class="bg-slate-800 text-white py-2.5 px-4 rounded-xl font-bold text-xs shadow-sm active:scale-95 transition">
@@ -4130,19 +4095,22 @@
             </div>
 
             <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
-              <input type="text" value="${courseFilterSearch}" oninput="courseFilterSearch = this.value; courseDisplayLimit = 60; render();" placeholder="🔍 Αναζήτηση μαθήματος ή καθηγητή..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50" />
+              <div class="relative flex items-center">
+                <input id="courseSearchInput" type="text" value="${escHtml(courseFilterSearch)}" oninput="courseFilterSearch = this.value; courseDisplayLimit = 60; renderAdminCoursesResults();" placeholder="🔍 Αναζήτηση μαθήματος ή καθηγητή..." class="w-full border border-slate-300 rounded-xl pl-3 pr-7 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+                <button id="courseSearchClearBtn" type="button" onclick="courseFilterSearch = ''; courseDisplayLimit = 60; const ci=document.getElementById('courseSearchInput'); if(ci){ci.value=''; ci.focus();} renderAdminCoursesResults();" title="Καθαρισμός αναζήτησης" class="${courseFilterSearch ? '' : 'hidden'} absolute right-2 text-slate-400 hover:text-slate-700 text-xs font-bold leading-none">✕</button>
+              </div>
               <select onchange="courseFilterInst = this.value; courseFilterDept = 'ALL'; courseDisplayLimit = 60; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                 <option value="ALL" ${courseFilterInst === 'ALL' ? 'selected' : ''}>Όλα τα Ιδρύματα (${allInsts.length})</option>
-                ${allInsts.map(i => `<option value="${i}" ${courseFilterInst === i ? 'selected' : ''}>${i}</option>`).join('')}
+                ${allInsts.map(i => `<option value="${escHtml(i)}" ${courseFilterInst === i ? 'selected' : ''}>${escHtml(i)}</option>`).join('')}
               </select>
               <select onchange="courseFilterDept = this.value; courseDisplayLimit = 60; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                 <option value="ALL" ${courseFilterDept === 'ALL' ? 'selected' : ''}>Όλες οι Σχολές (${allDepts.length})</option>
-                ${allDepts.map(d => `<option value="${d}" ${courseFilterDept === d ? 'selected' : ''}>${d}</option>`).join('')}
+                ${allDepts.map(d => `<option value="${escHtml(d)}" ${courseFilterDept === d ? 'selected' : ''}>${escHtml(d)}</option>`).join('')}
               </select>
               <select onchange="courseFilterTutor = this.value; courseDisplayLimit = 60; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                 <option value="ALL" ${courseFilterTutor === 'ALL' ? 'selected' : ''}>Όλοι οι Καθηγητές</option>
                 <option value="NONE" ${courseFilterTutor === 'NONE' ? 'selected' : ''}>❌ Χωρίς Αρμόδιο Καθηγητή (${totalWithoutTutor})</option>
-                ${allCourseTutors.map(t => `<option value="${t}" ${courseFilterTutor === t ? 'selected' : ''}>${t}</option>`).join('')}
+                ${allCourseTutors.map(t => `<option value="${escHtml(t)}" ${courseFilterTutor === t ? 'selected' : ''}>${escHtml(t)}</option>`).join('')}
               </select>
             </div>
 
@@ -4160,18 +4128,12 @@
                       <th class="px-2.5 py-2.5 text-right">Ενέργειες</th>
                     </tr>
                   </thead>
-                  <tbody>
-                    ${rowsHtml || '<tr><td colspan="7" class="text-center text-slate-400 py-8">Δεν βρέθηκαν μαθήματα. (Αν δεν έχεις τρέξει ακόμα το SQL της Φάσης 2, τρέξε το στο Supabase.)</td></tr>'}
-                  </tbody>
+                  <tbody id="adminCoursesTbody"></tbody>
                 </table>
               </div>
-              ${filtered.length > shown.length ? `
-                <div class="p-3 text-center border-t border-slate-100 bg-slate-50">
-                  <button onclick="courseDisplayLimit += 100; render();" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">
-                    Εμφάνιση περισσότερων (${shown.length} από ${filtered.length})
-                  </button>
-                </div>` : ''}
+              <div id="adminCoursesMoreWrap"></div>
             </div>`;
+          renderAdminCoursesResults();
         }
 
         else if (currentTab === 'admin_prices') {
@@ -9871,7 +9833,7 @@ info@proosistem.gr | www.proosistem.gr`;
             <select onchange="stavrosFeedState.topic=this.value; loadStavrosMarketsFeed(false);" class="bg-slate-800 text-white border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold outline-none">
               ${Object.entries(STAVROS_FEED_TOPICS).map(([k, v]) => `<option value="${k}" ${topic === k ? 'selected' : ''}>${v.label}</option>`).join('')}
             </select>
-            <input id="stavrosFeedSearch" type="text" value="${escapeHtmlAttr(stavrosFeedState.search)}" oninput="stavrosFeedState.search=this.value; render(); const el=document.getElementById('stavrosFeedSearch'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση (π.χ. Fed, ECB, oil, bonds)..." class="bg-slate-800 text-white placeholder-slate-400 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-amber-400" />
+            <input id="stavrosFeedSearch" type="text" value="${escapeHtmlAttr(stavrosFeedState.search)}" oninput="stavrosFeedState.search=this.value; renderKeepingFocus('stavrosFeedSearch');" placeholder="🔍 Αναζήτηση (π.χ. Fed, ECB, oil, bonds)..." class="bg-slate-800 text-white placeholder-slate-400 border border-slate-700 rounded-xl px-3 py-2 text-xs outline-none focus:border-amber-400" />
           </div>
         </div>`;
 
@@ -10926,7 +10888,7 @@ info@proosistem.gr | www.proosistem.gr`;
 
               <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
                 <label class="text-xs font-extrabold text-slate-800 block">2. Χειροκίνητα Κινητά (1 ανά γραμμή ή με κόμμα)</label>
-                <textarea rows="3" oninput="promoHubState.viberManualPhones = this.value; render();" placeholder="π.χ. 6971234567, 6987654321&#10;6945556677" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50 outline-none focus:border-purple-700">${promoHubState.viberManualPhones}</textarea>
+                <textarea id="promoViberManualPhonesInput" rows="3" oninput="promoHubState.viberManualPhones = this.value; renderKeepingFocus('promoViberManualPhonesInput');" placeholder="π.χ. 6971234567, 6987654321&#10;6945556677" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50 outline-none focus:border-purple-700">${escHtml(promoHubState.viberManualPhones)}</textarea>
                 <p class="text-[10px] text-slate-400">Μπαίνει αυτόματα το +30 σε 10ψήφια ελληνικά κινητά.</p>
               </div>
 
@@ -10938,7 +10900,7 @@ info@proosistem.gr | www.proosistem.gr`;
                     <button type="button" onclick="toggleAllPromoViberContacts(false)" class="px-2 py-1 rounded-lg bg-slate-100 text-slate-600 font-bold border border-slate-200">✕ Αποεπιλογή</button>
                   </div>
                 </div>
-                <input id="promoViberSearchInput" type="text" value="${promoHubState.viberSearch}" oninput="promoHubState.viberSearch = this.value; render(); const el=document.getElementById('promoViberSearchInput'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση επαφής, σχολής ή κινητού..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-purple-700" />
+                <input id="promoViberSearchInput" type="text" value="${promoHubState.viberSearch}" oninput="promoHubState.viberSearch = this.value; renderKeepingFocus('promoViberSearchInput');" placeholder="🔍 Αναζήτηση επαφής, σχολής ή κινητού..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-purple-700" />
                 <div class="max-h-60 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
                   ${filteredContacts.length ? filteredContacts.map(c => {
                     const checked = promoHubState.viberSelectedKeys.has(c.key);
@@ -11035,7 +10997,7 @@ info@proosistem.gr | www.proosistem.gr`;
 
             <div>
               <label class="text-xs font-bold text-slate-700">Πρόσθετα / Χειροκίνητα Emails (BCC — με κόμμα ή ανά γραμμή)</label>
-              <textarea rows="2" oninput="promoHubState.emailManualBcc = this.value; render();" placeholder="π.χ. student1@gmail.com, student2@yahoo.gr" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50">${promoHubState.emailManualBcc}</textarea>
+              <textarea id="promoEmailManualBccInput" rows="2" oninput="promoHubState.emailManualBcc = this.value; renderKeepingFocus('promoEmailManualBccInput');" placeholder="π.χ. student1@gmail.com, student2@yahoo.gr" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-xs font-mono bg-slate-50">${escHtml(promoHubState.emailManualBcc)}</textarea>
             </div>
 
             <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
@@ -11856,11 +11818,11 @@ info@proosistem.gr | www.proosistem.gr`;
               ${reviewsTabState.studentScope === 'MANUAL' ? `
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-indigo-50/50 border border-indigo-200 rounded-xl p-2.5">
                   <input type="text" value="${(reviewsTabState.manualName || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualName = this.value" placeholder="Ονοματεπώνυμο *" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white uppercase font-semibold" />
-                  <input type="email" value="${(reviewsTabState.manualEmail || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualEmail = this.value; render();" placeholder="Email (για έλεγχο & αποστολή)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
+                  <input id="reviewsManualEmailInput" type="email" value="${(reviewsTabState.manualEmail || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualEmail = this.value; renderKeepingFocus('reviewsManualEmailInput');" placeholder="Email (για έλεγχο & αποστολή)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
                   <input type="tel" value="${(reviewsTabState.manualPhone || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualPhone = this.value" placeholder="Κινητό (για Viber)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
-                  <input type="text" value="${(reviewsTabState.manualCourse || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualCourse = this.value; render();" placeholder="Μάθημα (προαιρετικό)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
+                  <input id="reviewsManualCourseInput" type="text" value="${(reviewsTabState.manualCourse || '').replace(/"/g, '&quot;')}" oninput="reviewsTabState.manualCourse = this.value; renderKeepingFocus('reviewsManualCourseInput');" placeholder="Μάθημα (προαιρετικό)" class="border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
                 </div>` : (reviewsTabState.studentScope === 'COMPLETED_PERIOD' ? `
-                <input type="text" value="${reviewsTabState.studentSearch}" oninput="reviewsTabState.studentSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή, μαθήματος ή καθηγητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+                <input id="reviewsCompletedSearchInput" type="text" value="${escHtml(reviewsTabState.studentSearch)}" oninput="reviewsTabState.studentSearch = this.value; renderKeepingFocus('reviewsCompletedSearchInput');" placeholder="🔍 Αναζήτηση φοιτητή, μαθήματος ή καθηγητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
                 <select onchange="reviewsTabState.selectedCompletedReqId = this.value; render();" class="w-full border border-emerald-300 rounded-xl p-2.5 text-xs font-bold bg-emerald-50/40">
                   ${eligibleCompletedReqs.map(r => {
                     const s = r.students || {};
@@ -11873,7 +11835,7 @@ info@proosistem.gr | www.proosistem.gr`;
                     return `<option value="${r.id}" ${doneRev ? 'disabled' : ''} ${r.id === reviewsTabState.selectedCompletedReqId ? 'selected' : ''}>${s.last_name || ''} ${s.first_name || ''} — ${cTitle} (${r.tutors?.short_name || '-'})${tag}</option>`;
                   }).join('') || '<option value="">Δεν υπάρχουν ολοκληρωμένα μαθήματα για αυτή την περίοδο</option>'}
                 </select>` : `
-                <input type="text" value="${reviewsTabState.studentSearch}" oninput="reviewsTabState.studentSearch = this.value; render();" placeholder="🔍 Αναζήτηση φοιτητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+                <input id="reviewsStudentSearchInput" type="text" value="${escHtml(reviewsTabState.studentSearch)}" oninput="reviewsTabState.studentSearch = this.value; renderKeepingFocus('reviewsStudentSearchInput');" placeholder="🔍 Αναζήτηση φοιτητή..." class="w-full border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
                 <select onchange="reviewsTabState.selectedStudentId = this.value; render();" class="w-full border border-slate-300 rounded-xl p-2.5 text-xs font-bold bg-white">
                   ${eligibleStudents.map(s => {
                     const doneRev = getSubmittedReviewForContact(s.id, s.email);
@@ -12932,7 +12894,7 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
 
         <!-- Filters Bar -->
         <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <input id="tasksSearchInp" type="text" value="${escHtml(tasksTabState.search)}" oninput="tasksTabState.search = this.value; render(); const el=document.getElementById('tasksSearchInp'); if(el){el.focus(); el.setSelectionRange(el.value.length, el.value.length);}" placeholder="🔍 Αναζήτηση περιγραφής ή εξέλιξης..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
+          <input id="tasksSearchInp" type="text" value="${escHtml(tasksTabState.search)}" oninput="tasksTabState.search = this.value; renderKeepingFocus('tasksSearchInp');" placeholder="🔍 Αναζήτηση περιγραφής ή εξέλιξης..." class="border border-slate-300 rounded-xl px-3 py-2 text-xs bg-slate-50 outline-none focus:border-red-800" />
           <select onchange="tasksTabState.assigneeFilter = this.value; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-bold bg-slate-50">
             <option value="ALL" ${tasksTabState.assigneeFilter === 'ALL' ? 'selected' : ''}>Όλοι οι Υπεύθυνοι (${allActive.length})</option>
             ${allAssignees.map(a => `<option value="${escHtml(a)}" ${tasksTabState.assigneeFilter === a ? 'selected' : ''}>${escHtml(a)}</option>`).join('')}
@@ -13195,6 +13157,102 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
           </div>
           <div class="space-y-1.5">${itemsHtml}</div>
         </div>`;
+    }
+
+
+    // ================= ΒΟΗΘΗΤΙΚΑ ΑΝΑΖΗΤΗΣΗΣ (ΧΩΡΙΣ ΑΠΩΛΕΙΑ FOCUS) =================
+    function normalizeCourseSearchText(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/ς/g, 'σ');
+    }
+
+    function renderAdminCoursesResults() {
+      const tbody = document.getElementById('adminCoursesTbody');
+      if (!tbody) return;
+      const moreWrap = document.getElementById('adminCoursesMoreWrap');
+      const countEl = document.getElementById('adminCoursesMatchCount');
+      const clearBtn = document.getElementById('courseSearchClearBtn');
+
+      const qRaw = courseFilterSearch.trim();
+      const q = normalizeCourseSearchText(qRaw);
+      if (clearBtn) clearBtn.classList.toggle('hidden', !qRaw);
+
+      const filtered = schoolCourses.filter(c => {
+        if (courseFilterInst !== 'ALL' && c.institution !== courseFilterInst) return false;
+        if (courseFilterDept !== 'ALL' && c.department !== courseFilterDept) return false;
+        if (courseFilterTutor === 'NONE') {
+          if (c.primary_tutor) return false;
+        } else if (courseFilterTutor !== 'ALL' && c.primary_tutor !== courseFilterTutor) {
+          return false;
+        }
+        if (q) {
+          const hay = normalizeCourseSearchText(`${c.institution || ''} ${c.department || ''} ${c.course_title || ''} ${c.primary_tutor || ''} ${c.backup_tutor || ''} ${c.direction || ''}`);
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const shown = filtered.slice(0, courseDisplayLimit);
+      const isFiltered = qRaw || courseFilterInst !== 'ALL' || courseFilterDept !== 'ALL' || courseFilterTutor !== 'ALL';
+      if (countEl) {
+        countEl.innerHTML = isFiltered ? ` • Βρέθηκαν: <strong class="text-slate-900">${filtered.length}</strong>` : '';
+      }
+
+      tbody.innerHTML = shown.map(c => `
+        <tr class="border-b border-slate-100 hover:bg-slate-50/80">
+          <td class="px-2.5 py-2 font-bold text-slate-800 whitespace-nowrap">${escHtml(c.institution)}</td>
+          <td class="px-2.5 py-2 text-slate-600 max-w-[180px] truncate" title="${escHtml(c.department)}">${escHtml(c.department)}</td>
+          <td class="px-2.5 py-2 font-semibold text-slate-900 max-w-[260px]">${escHtml(c.course_title)}</td>
+          <td class="px-2.5 py-2 text-[11px] text-slate-500 whitespace-nowrap">${escHtml(c.course_semester || '—')}</td>
+          <td class="px-2.5 py-2 whitespace-nowrap">
+            ${c.primary_tutor
+              ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800">${escHtml(c.primary_tutor)}</span>`
+              : `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700">Χωρίς Καθηγητή</span>`}
+          </td>
+          <td class="px-2.5 py-2 whitespace-nowrap text-[11px] text-slate-600">${escHtml(c.backup_tutor || '—')}</td>
+          <td class="px-2.5 py-2 whitespace-nowrap text-right space-x-1">
+            <button onclick="openCourseModal('${c.id}')" class="px-2 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold text-slate-700">✏️</button>
+            <button onclick="deleteSchoolCourse('${c.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700">🗑</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="7" class="text-center text-slate-400 py-8">Δεν βρέθηκαν μαθήματα με αυτά τα κριτήρια.</td></tr>';
+
+      if (moreWrap) {
+        moreWrap.innerHTML = filtered.length > shown.length ? `
+          <div class="p-3 text-center border-t border-slate-100 bg-slate-50">
+            <button onclick="courseDisplayLimit += 100; renderAdminCoursesResults();" class="px-4 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold">
+              Εμφάνιση περισσότερων (${shown.length} από ${filtered.length})
+            </button>
+          </div>` : '';
+      }
+    }
+
+    function renderKeepingFocus(elId) {
+      const prevEl = document.getElementById(elId);
+      let selStart = null;
+      let selEnd = null;
+      if (prevEl) {
+        try {
+          if (typeof prevEl.selectionStart === 'number') selStart = prevEl.selectionStart;
+          if (typeof prevEl.selectionEnd === 'number') selEnd = prevEl.selectionEnd;
+        } catch (e) { /* input type (e.g. email) does not support selectionStart */ }
+      }
+      render();
+      const nextEl = document.getElementById(elId);
+      if (nextEl) {
+        try { nextEl.focus({ preventScroll: true }); } catch (e) { nextEl.focus(); }
+        try {
+          if (selStart !== null && selEnd !== null) {
+            const maxLen = (nextEl.value || '').length;
+            nextEl.setSelectionRange(Math.min(selStart, maxLen), Math.min(selEnd, maxLen));
+          } else {
+            const len = (nextEl.value || '').length;
+            nextEl.setSelectionRange(len, len);
+          }
+        } catch (e) { /* ignore for non-selectable input types */ }
+      }
     }
 
 checkSession();
