@@ -748,7 +748,16 @@
       </div>
       <div id="sdSummary" class="grid grid-cols-3 gap-2 text-center"></div>
       <div id="sdBody" class="overflow-y-auto space-y-2.5 pr-1 flex-1"></div>
-      <div class="pt-2 border-t border-slate-100">
+      <div class="pt-2 border-t border-slate-100 space-y-2">
+        <label class="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+          <input id="sdCopyIncludeFin" type="checkbox" checked class="w-4 h-4 rounded accent-red-800" />
+          <span>Να περιλαμβάνονται χρεώσεις, πιστώσεις &amp; υπόλοιπο στην αντιγραφή</span>
+        </label>
+        <div class="flex flex-wrap gap-2">
+          <button id="sdCopyBtn" type="button" onclick="copyStudentDiary()" class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs shadow-sm active:scale-95 transition">📋 Αντιγραφή Ημερολογίου</button>
+          <button type="button" onclick="sendStudentDiaryViber()" class="py-2 px-3 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold text-xs active:scale-95 transition" title="Αντιγραφή &amp; άνοιγμα Viber φοιτητή">💜 Viber</button>
+          <button type="button" onclick="sendStudentDiaryEmail()" class="py-2 px-3 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs active:scale-95 transition" title="Αντιγραφή &amp; άνοιγμα Email φοιτητή">✉️ Email</button>
+        </div>
         <button onclick="closeModal('studentDiaryModal')" class="w-full py-2.5 rounded-xl bg-slate-800 text-white font-semibold text-sm">Κλείσιμο</button>
       </div>
     </div>
@@ -5364,6 +5373,206 @@ ${sig}`;
         </div>`).join('') : '<p class="text-center text-slate-400 py-6 text-xs">Δεν υπάρχουν καταχωρημένα μαθήματα για αυτή την περίοδο.</p>';
 
       document.getElementById('sdBody').innerHTML = reqsSection + logsSection;
+    }
+
+    function buildStudentDiaryShareText(studentId = activeDiaryStudentId) {
+      const s = students.find(x => x.id === studentId);
+      if (!s) return '';
+      const periodVal = document.getElementById('sdSemesterSelect')?.value || 'ALL';
+      const includeFin = document.getElementById('sdCopyIncludeFin')?.checked !== false;
+
+      const fmtAmt = (n) => String(+Number(n || 0).toFixed(2));
+      const periodLabel = periodVal === 'ALL'
+        ? 'Όλα τα εξάμηνα'
+        : periodVal.startsWith('YEAR:')
+          ? `Έτος ${periodVal.slice(5)}`
+          : periodVal.slice(4);
+
+      const statusLabelMap = {
+        OK: 'Ενεργό',
+        'ΟΛΟΚΛΗΡΩΘΗΚΕ': 'Ολοκληρωμένο',
+        'ΕΚΚΡΕΜΕΣ': 'Εκκρεμές',
+        'ΑΡΝΗΣΗ': 'Άρνηση',
+        'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ': 'Άρνηση'
+      };
+
+      const stLogs = logs
+        .filter(l => l.student_id === s.id && matchesPeriod(l, periodVal))
+        .sort((a, b) => String(a.lesson_date || '').localeCompare(String(b.lesson_date || '')));
+      const stReqs = requests.filter(r => r.student_id === s.id && r.status !== 'ΑΚΥΡΩΘΗΚΕ' && matchesPeriod(r, periodVal));
+      const stPayments = payments
+        .filter(p => p.student_id === s.id && p.type === 'STUDENT_PAYMENT' && matchesPeriod(p, periodVal))
+        .sort((a, b) => String(a.payment_date || '').localeCompare(String(b.payment_date || '')));
+
+      const totalHrs = +stLogs.reduce((sum, l) => sum + Number(l.hours || 0), 0).toFixed(2);
+      const upfrontCharge = +stReqs.reduce((sum, r) => sum + Number(r.upfront_charge || 0), 0).toFixed(2);
+      const hourlyCharge = +stLogs.reduce((sum, l) => sum + Number(l.total_charge || 0), 0).toFixed(2);
+      const totalCharged = +(upfrontCharge + hourlyCharge).toFixed(2);
+      const totalCredited = +stPayments.reduce((sum, p) => sum + Number(p.credited_amount || 0), 0).toFixed(2);
+      const totalBal = getStudentBalance(s);
+
+      const lines = [];
+      const fullName = `${s.last_name || ''} ${s.first_name || ''}`.trim();
+      lines.push(`📅 Ημερολόγιο Μαθημάτων — ${fullName}`);
+      lines.push(`Περίοδος: ${periodLabel}`);
+
+      if (stReqs.length) {
+        lines.push('');
+        lines.push('📚 Μαθήματα / Πακέτα Περιόδου:');
+        stReqs.forEach(r => {
+          const parts = [];
+          if (r.tutors?.short_name) parts.push(r.tutors.short_name);
+          const pkgHrs = Number(r.package_hours || 0);
+          if (pkgHrs > 0) {
+            const used = +getUsedHoursForRequest(r.id).toFixed(2);
+            const pkgStr = `Πακέτο ${pkgHrs} ώρ.: ${used}/${pkgHrs} ώρ.`;
+            parts.push(pkgStr);
+            if (includeFin && Number(r.upfront_charge || 0) > 0) {
+              parts.push(`${fmtAmt(r.upfront_charge)}€`);
+            }
+          } else {
+            parts.push(statusLabelMap[r.status] || r.status || 'Ενεργό');
+          }
+          const meta = parts.length ? ` (${parts.join(' • ')})` : '';
+          lines.push(`• ${r.course_title_snapshot || ''}${meta}`);
+        });
+      }
+
+      lines.push('');
+      if (stLogs.length) {
+        lines.push(`🗓️ Αναλυτικά Μαθήματα (${stLogs.length}):`);
+        stLogs.forEach(l => {
+          const dateGr = formatGrShortDate(l.lesson_date);
+          lines.push(`• ${dateGr} | ${l.course_title || ''}`);
+          const details = [];
+          if (l.tutors?.short_name) details.push(l.tutors.short_name);
+          details.push(`${l.hours} ώρ.`);
+          if (Number(l.num_students || 1) > 1) details.push(`${l.num_students} άτ.`);
+          if (includeFin) {
+            const chargeVal = Number(l.total_charge || 0);
+            const costStr = chargeVal > 0
+              ? `${fmtAmt(chargeVal)}€`
+              : (String(l.category || '').includes('Πακέτο')
+                  ? 'Πακέτο'
+                  : (l.is_promo || l.category === 'PROMO' ? 'Promo (0€)' : '0€'));
+            details.push(costStr);
+          }
+          lines.push(`  ${details.join(' • ')}`);
+          if (l.content && l.content.trim()) {
+            lines.push(`  Θέμα: ${l.content.trim()}`);
+          }
+        });
+      } else {
+        lines.push('🗓️ Δεν υπάρχουν καταχωρημένα μαθήματα για αυτή την περίοδο.');
+      }
+
+      if (includeFin && stPayments.length) {
+        lines.push('');
+        lines.push(`💶 Πληρωμές / Πιστώσεις Περιόδου (${stPayments.length}):`);
+        stPayments.forEach(p => {
+          const amt = +Number(p.amount || 0).toFixed(2);
+          const cred = +Number(p.credited_amount || 0).toFixed(2);
+          const payStr = amt !== cred
+            ? `Πληρωμή: ${fmtAmt(amt)}€ (πίστωση: ${fmtAmt(cred)}€)`
+            : `Πίστωση: ${fmtAmt(cred)}€`;
+          lines.push(`• ${formatGrShortDate(p.payment_date)} | ${payStr}`);
+        });
+      }
+
+      lines.push('');
+      lines.push('📊 Σύνοψη Περιόδου:');
+      lines.push(`• Συνολικές ώρες: ${totalHrs} ώρ.`);
+      if (includeFin) {
+        const breakdown = (upfrontCharge > 0 && hourlyCharge > 0)
+          ? ` (${fmtAmt(upfrontCharge)}€ πακέτα + ${fmtAmt(hourlyCharge)}€ ωριαία)`
+          : (upfrontCharge > 0 ? ' (πακέτα)' : '');
+        lines.push(`• Χρεώσεις περιόδου: ${fmtAmt(totalCharged)}€${breakdown}`);
+        lines.push(`• Πιστώσεις περιόδου: ${fmtAmt(totalCredited)}€`);
+        lines.push('');
+        if (totalBal > 0) {
+          lines.push(`💳 Τρέχον συνολικό υπόλοιπο: ${fmtAmt(totalBal)}€`);
+          lines.push('IBAN: GR44 0140 3970 3970 0232 0000 637');
+        } else if (totalBal < 0) {
+          lines.push(`💳 Τρέχον πιστωτικό υπόλοιπο (κάβα): ${fmtAmt(Math.abs(totalBal))}€`);
+        } else {
+          lines.push('💳 Τρέχον συνολικό υπόλοιπο: Εξοφλημένο (0€)');
+        }
+      }
+
+      lines.push('');
+      lines.push('— Πρόωση');
+      return lines.join('\n');
+    }
+
+    function flashSdCopyBtn(label = '✓ Αντιγράφηκε!') {
+      const btn = document.getElementById('sdCopyBtn');
+      if (!btn) return;
+      const orig = '📋 Αντιγραφή Ημερολογίου';
+      btn.textContent = label;
+      btn.classList.remove('bg-red-800', 'hover:bg-red-700');
+      btn.classList.add('bg-emerald-600');
+      clearTimeout(window._sdCopyBtnTimer);
+      window._sdCopyBtnTimer = setTimeout(() => {
+        btn.textContent = orig;
+        btn.classList.remove('bg-emerald-600');
+        btn.classList.add('bg-red-800', 'hover:bg-red-700');
+      }, 2200);
+    }
+
+    function copyStudentDiary() {
+      if (!activeDiaryStudentId) return;
+      const text = buildStudentDiaryShareText(activeDiaryStudentId);
+      if (!text) return;
+      copyTextToClipboard(text, 'Το ημερολόγιο αντιγράφηκε — έτοιμο για αποστολή στον φοιτητή!');
+      flashSdCopyBtn();
+    }
+
+    function sendStudentDiaryViber() {
+      if (!activeDiaryStudentId) return;
+      const s = students.find(x => x.id === activeDiaryStudentId);
+      if (!s) return;
+      const text = buildStudentDiaryShareText(s.id);
+      if (!text) return;
+      const viberPhone = formatPhoneForViber(s.phone || '');
+      if (viberPhone) {
+        copyTextToClipboard(text, 'Αντιγράφηκε! Άνοιγμα Viber (πάτα Ctrl+V & Enter).');
+        flashSdCopyBtn('✓ Αντιγράφηκε για Viber!');
+        window.location.href = `viber://chat?number=${encodeURIComponent(viberPhone)}`;
+      } else {
+        copyTextToClipboard(text, 'Χωρίς τηλέφωνο φοιτητή — άνοιγμα Viber με έτοιμο κείμενο.');
+        flashSdCopyBtn('✓ Αντιγράφηκε για Viber!');
+        window.location.href = `viber://forward?text=${encodeURIComponent(text)}`;
+      }
+    }
+
+    function sendStudentDiaryEmail() {
+      if (!activeDiaryStudentId) return;
+      const s = students.find(x => x.id === activeDiaryStudentId);
+      if (!s) return;
+      const toEmail = (s.email || '').trim();
+      if (!toEmail) {
+        showToast('Δεν υπάρχει email φοιτητή — συμπλήρωσέ το για αποστολή.');
+        openEditStudentModal(s.id);
+        return;
+      }
+      const periodVal = document.getElementById('sdSemesterSelect')?.value || 'ALL';
+      const periodLabel = periodVal === 'ALL'
+        ? 'Όλα τα εξάμηνα'
+        : periodVal.startsWith('YEAR:')
+          ? `Έτος ${periodVal.slice(5)}`
+          : periodVal.slice(4);
+      const text = buildStudentDiaryShareText(s.id);
+      const subject = `Ημερολόγιο Μαθημάτων (${periodLabel}) — Πρόωση`;
+      const fullUrl = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+      if (fullUrl.length <= 1900) {
+        copyTextToClipboard(text, '✓ Αντιγράφηκε & ανοίγει το Email!');
+        flashSdCopyBtn('✓ Αντιγράφηκε για Email!');
+        window.location.href = fullUrl;
+      } else {
+        copyTextToClipboard(text, '✓ Το ημερολόγιο αντιγράφηκε (είναι εκτενές) — πάτα Ctrl+V στο Email!');
+        flashSdCopyBtn('✓ Αντιγράφηκε — κάνε Ctrl+V!');
+        window.location.href = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subject)}`;
+      }
     }
 
     // --- ΛΕΙΤΟΥΡΓΙΕΣ ΚΑΘΗΓΗΤΗ ---
