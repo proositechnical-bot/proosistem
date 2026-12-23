@@ -3541,8 +3541,8 @@
               </button>
               <div class="flex items-center gap-2 text-xs flex-wrap">
                 <span class="bg-white border border-slate-200 px-3 py-1.5 rounded-xl font-bold text-slate-700">Εμφανίζονται: ${filtered.length} / ${requests.length}</span>
-                <button type="button" onclick="exportRequestsAnalysisExcel('filtered')" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm active:scale-95 transition" title="Λήψη Excel με τα εμφανιζόμενα αιτήματα, τον Έξυπνο Έλεγχο και Σύνοψη για ανάλυση">📥 ${hasAnyFilter ? `Excel Ανάλυσης (${filtered.length})` : 'Excel Ανάλυσης'}</button>
-                ${hasAnyFilter ? `<button type="button" onclick="exportRequestsAnalysisExcel('all')" class="px-2.5 py-1.5 rounded-xl font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900" title="Λήψη όλων των αιτημάτων αγνοώντας τα φίλτρα">📋 Όλα (${requests.length})</button>` : ''}
+                <button type="button" onclick="exportRequestsTableExcel('filtered')" class="px-3 py-1.5 rounded-xl font-bold bg-emerald-700 hover:bg-emerald-800 text-white shadow-sm active:scale-95 transition" title="Λήψη αυτούσιου του πίνακα όπως εμφανίζεται με τα τρέχοντα φίλτρα (με φίλτρα Excel)">📥 ${hasAnyFilter ? `Λήψη Excel (${filtered.length})` : 'Λήψη Excel'}</button>
+                ${hasAnyFilter ? `<button type="button" onclick="exportRequestsTableExcel('all')" class="px-2.5 py-1.5 rounded-xl font-bold border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900" title="Λήψη όλων των αιτημάτων αυτούσια (χωρίς τα τρέχοντα φίλτρα)">📋 Όλα (${requests.length})</button>` : ''}
                 ${alarmCount > 0 ? `<button onclick="reqFilterAlarmOnly = !reqFilterAlarmOnly; render();" class="px-3 py-1.5 rounded-xl font-bold border ${reqFilterAlarmOnly ? 'bg-red-700 text-white border-red-800' : 'bg-red-50 text-red-700 border-red-200'}">🔴 ${alarmCount} Alarm &gt;5 ημ. (χωρίς σχόλια)</button>` : ''}
                 ${hasAnyFilter ? `<button onclick="resetRequestFilters()" class="px-3 py-1.5 rounded-xl font-bold border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">↺ Καθαρισμός Φίλτρων</button>` : ''}
               </div>
@@ -8150,15 +8150,8 @@ info@proosistem.gr | www.proosistem.gr`;
     }
 
     function buildExportData() {
-      const advisorByReqId = new Map();
-      if (typeof evaluatePendingRequests === 'function') {
-        evaluatePendingRequests().forEach(it => { if (it.req?.id) advisorByReqId.set(it.req.id, it); });
-      }
-      const activeStudentIds = new Set(
-        requests.filter(x => x.status === 'OK' || x.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').map(x => x.student_id).filter(Boolean)
-      );
       const sortedReqsForExport = [...requests].sort((a, b) => (Number(a.request_number || 0) - Number(b.request_number || 0)));
-      const reqRows = sortedReqsForExport.map((r, i) => buildRequestAnalysisRow(r, i, advisorByReqId, activeStudentIds));
+      const reqRows = sortedReqsForExport.map((r, i) => buildRequestPageRow(r, i));
 
       const incomeRows = payments.filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME').map(p => ({
         'Ημερομηνία': p.payment_date || '',
@@ -8268,7 +8261,7 @@ info@proosistem.gr | www.proosistem.gr`;
     function exportSingleSheet(key) {
       if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
       if (key === 'requests') {
-        exportRequestsAnalysisExcel('all');
+        exportRequestsTableExcel('all');
         return;
       }
       const data = buildExportData();
@@ -10399,8 +10392,7 @@ info@proosistem.gr | www.proosistem.gr`;
               ${counts.GROUP > 0 ? `<button type="button" onclick="reqAdvisorFilter='GROUP'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 text-purple-800 border border-purple-200">🟣 ${counts.GROUP}</button>` : ''}
               ${counts.READY > 0 ? `<button type="button" onclick="reqAdvisorFilter='READY'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">🟢 ${counts.READY}</button>` : ''}
               ${counts.FUTURE > 0 ? `<button type="button" onclick="reqAdvisorFilter='FUTURE'; reqAdvisorOpen=true; render();" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-800 border border-blue-200">🔵 ${counts.FUTURE}</button>` : ''}
-              <button type="button" onclick="exportRequestsAnalysisExcel('all')" title="Λήψη Excel με όλα τα αιτήματα, τον Έξυπνο Έλεγχο και Σύνοψη για ανάλυση" class="ml-1 px-2.5 py-1 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[11px] font-bold text-emerald-800">📥 Excel</button>
-              <button type="button" onclick="openReqAdvisorSettings()" class="px-2.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700">⚙️ Ρυθμίσεις</button>
+              <button type="button" onclick="openReqAdvisorSettings()" class="ml-1 px-2.5 py-1 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700">⚙️ Ρυθμίσεις</button>
             </div>
           </div>
 
@@ -13425,34 +13417,12 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
     }
 
 
-    // ================= ΦΙΛΤΡΑ & ΕΞΑΓΩΓΗ ΑΙΤΗΜΑΤΩΝ ΓΙΑ ΑΝΑΛΥΣΗ (EXCEL) =================
+    // ================= ΦΙΛΤΡΑ & ΑΥΤΟΥΣΙΑ ΕΞΑΓΩΓΗ ΠΙΝΑΚΑ ΑΙΤΗΜΑΤΩΝ (EXCEL) =================
     function hasActiveRequestFilters() {
       return reqFilterPeriod !== 'ALL' || reqFilterStatuses.length > 0 || reqFilterStudent !== 'ALL' ||
         reqFilterInst !== 'ALL' || reqFilterDept !== 'ALL' || reqFilterTutor !== 'ALL' ||
         reqFilterProg !== 'ALL' || reqFilterRef !== 'ALL' || reqFilterUni !== 'ALL' ||
         reqFilterSearch.trim() !== '' || reqFilterAlarmOnly;
-    }
-
-    function describeActiveRequestFilters() {
-      const parts = [];
-      if (reqFilterPeriod !== 'ALL') parts.push(`Περίοδος=${reqFilterPeriod.replace(/^(SEM:|YEAR:)/, '')}`);
-      if (reqFilterStatuses.length > 0) parts.push(`Κατάσταση=${reqFilterStatuses.join(',')}`);
-      if (reqFilterStudent !== 'ALL') {
-        const st = students.find(s => s.id === reqFilterStudent);
-        parts.push(`Φοιτητής=${st ? `${st.last_name} ${st.first_name}`.trim() : reqFilterStudent}`);
-      }
-      if (reqFilterInst !== 'ALL') parts.push(`Ίδρυμα=${reqFilterInst}`);
-      if (reqFilterDept !== 'ALL') parts.push(`Σχολή=${reqFilterDept}`);
-      if (reqFilterTutor !== 'ALL') {
-        const tu = tutors.find(t => t.id === reqFilterTutor);
-        parts.push(`Καθηγητής=${reqFilterTutor === 'ALT' ? 'Εναλλακτικοί' : (tu?.short_name || reqFilterTutor)}`);
-      }
-      if (reqFilterProg !== 'ALL') parts.push(`Πρόγραμμα=${reqFilterProg}`);
-      if (reqFilterRef !== 'ALL') parts.push(`Πηγή=${reqFilterRef}`);
-      if (reqFilterUni !== 'ALL') parts.push(`Unistudents=${reqFilterUni === 'YES' ? 'ΝΑΙ' : 'ΟΧΙ'}`);
-      if (reqFilterAlarmOnly) parts.push('Μόνο Alarm >5 ημ.');
-      if (reqFilterSearch.trim()) parts.push(`Αναζήτηση="${reqFilterSearch.trim()}"`);
-      return parts.length ? parts.join(' | ') : 'Κανένα (όλα τα αιτήματα)';
     }
 
     function getFilteredAdminRequests() {
@@ -13492,54 +13462,39 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
         .sort((a, b) => (Number(a.request_number || 0) - Number(b.request_number || 0)));
     }
 
-    function buildRequestAnalysisRow(r, idx, advisorByReqId, activeStudentIds) {
+    function buildRequestPageRow(r, idx) {
       const s = r.students || {};
       const parsedTn = parseTutorNote(r.tutor_notes);
-      const adv = advisorByReqId ? advisorByReqId.get(r.id) : null;
       const normStatus = r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ' ? 'ΑΡΝΗΣΗ' : (r.status || '');
-      const usedHrs = +getUsedHoursForRequest(r.id).toFixed(2);
-      const daysPending = r.status === 'ΕΚΚΡΕΜΕΣ' ? getRequestPendingDays(r) : '';
-      const daysSinceNote = (r.status === 'ΕΚΚΡΕΜΕΣ' && adv) ? adv.daysSinceNote : '';
-      const peersStr = adv && Array.isArray(adv.groupPeers) ? adv.groupPeers.join(', ') : '';
+      const hrs = +getUsedHoursForRequest(r.id).toFixed(2);
+      const pkgHrs = Number(r.package_hours || 0);
+      const disc = Number(r.special_discount || 0);
+      const progInfo = pkgHrs > 0
+        ? `${r.lesson_type} (${hrs}/${pkgHrs}ώ)`
+        : `${r.desired_program || r.lesson_type || 'Ιδιαίτερο'}${hrs > 0 ? ` (${hrs}ώ)` : ''}`;
+      const tutorText = r.alt_tutor_name
+        ? `${r.alt_tutor_name} (Εναλλακτικός)`
+        : (r.tutors?.short_name || '');
 
       return {
         'Α/Α': r.request_number || (idx + 1),
         'Κατάσταση': normStatus,
-        'Alarm (>5 ημ.)': hasRequestAlarm(r) ? 'ΝΑΙ' : 'ΟΧΙ',
-        'Ημέρες Εκκρεμότητας': daysPending,
-        'Έξυπνος Έλεγχος': adv ? adv.badge : '',
-        'Προτεραιότητα': adv ? adv.priority : '',
-        'Ημ. από Σχόλιο': daysSinceNote,
-        'Αιτία Ελέγχου': adv ? adv.reason : '',
-        'Προτεινόμενη Κίνηση': adv ? adv.action : '',
-        'Πιθανά Ταιριάσματα Τμήματος': peersStr,
-        'Σχόλια Καθηγητή': parsedTn.text || '',
+        'Σχόλια Καθηγ.': parsedTn.text || '',
         'Ημ/νία Σχολίου': parsedTn.date || '',
-        'Σχόλια Διοίκησης': r.student_comments || '',
+        'Σχόλια Διοίκ.': (r.student_comments || '').trim(),
         'Ημ/νία Αιτήματος': r.request_date || '',
         'Ημ/νία Έναρξης': r.start_date || '',
         'Εξάμηνο': getRecordSemester(r),
         'Φοιτητής': `${s.last_name || ''} ${s.first_name || ''}`.trim(),
-        'Ενεργός Φοιτητής (Άλλο Μάθ.)': activeStudentIds && activeStudentIds.has(r.student_id) ? 'ΝΑΙ' : 'ΟΧΙ',
         'Τηλέφωνο': s.phone || '',
         'Email': s.email || '',
         'Ίδρυμα': r.institution_snapshot || s.institution || '',
         'Σχολή': r.department_snapshot || s.department || '',
         'Μάθημα': r.course_title_snapshot || '',
-        'Καθηγητής': r.tutors?.short_name || '',
-        'Εναλλακτικός Καθηγητής': r.alt_tutor_name || '',
-        'Επιθυμία Προγράμματος': r.desired_program || '',
-        'Πρόγραμμα': r.lesson_type || '',
-        'Όνομα Τμήματος (Group)': r.group_name || '',
-        'Ώρες που έγιναν': usedHrs,
-        'Ώρες Πακέτου': Number(r.package_hours || 0),
-        'Αναμενόμενες Ώρες': Number(r.expected_hours || 0),
-        'Εφάπαξ Χρέωση (€)': Number(r.upfront_charge || 0),
-        'Ωριαία Χρέωση (€)': Number(r.student_hourly_rate || 0),
-        'Ειδική Έκπτωση (%)': Number(r.special_discount || 0),
-        'Unistudents': r.is_unistudents ? 'ΝΑΙ' : 'ΟΧΙ',
-        'Πώς μας βρήκε': r.referral_source || '',
-        'Επόμενο Μάθημα': r.next_lesson_at ? String(r.next_lesson_at).replace('T', ' ') : ''
+        'Καθηγητής': tutorText,
+        'Επιθ. / Προγρ.': progInfo,
+        'Έκπτ.': disc > 0 ? `-${disc}%` : '',
+        'Uni': r.is_unistudents ? 'ΝΑΙ' : ''
       };
     }
 
@@ -13559,7 +13514,7 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
       });
     }
 
-    function exportRequestsAnalysisExcel(scope = 'filtered') {
+    function exportRequestsTableExcel(scope = 'filtered') {
       if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
       const useFiltered = scope === 'filtered' && hasActiveRequestFilters();
       const targetReqs = useFiltered
@@ -13571,144 +13526,22 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
         return;
       }
 
-      const advisorItemsAll = evaluatePendingRequests();
-      const advisorByReqId = new Map();
-      advisorItemsAll.forEach(it => { if (it.req?.id) advisorByReqId.set(it.req.id, it); });
-      const activeStudentIds = new Set(
-        requests.filter(x => x.status === 'OK' || x.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').map(x => x.student_id).filter(Boolean)
-      );
-
-      // Sheet 1: Αιτήματα
-      const reqRows = targetReqs.map((r, i) => buildRequestAnalysisRow(r, i, advisorByReqId, activeStudentIds));
-
-      // Sheet 2: Έξυπνος Έλεγχος (Εκκρεμή με προτεραιότητα)
-      const targetIdSet = new Set(targetReqs.map(r => r.id));
-      const advisorRows = advisorItemsAll
-        .filter(it => !useFiltered || targetIdSet.has(it.req.id))
-        .map(it => {
-          const r = it.req;
-          const s = r.students || {};
-          return {
-            'Προτεραιότητα': it.priority,
-            'Κατηγορία': it.badge,
-            'Α/Α': r.request_number || '—',
-            'Φοιτητής': it.studentName,
-            'Ενεργός Φοιτητής': it.isActiveStudent ? 'ΝΑΙ' : 'ΟΧΙ',
-            'Τηλέφωνο': s.phone || '',
-            'Email': s.email || '',
-            'Ίδρυμα': it.inst,
-            'Μάθημα': it.course,
-            'Καθηγητής': it.tutorName,
-            'Εξάμηνο': getRecordSemester(r),
-            'Ημ/νία Αιτήματος': r.request_date || '',
-            'Ημέρες Ανοιχτό': it.daysSinceReq,
-            'Ημ/νία Τελευταίου Σχολίου': it.parsedNote.date || '',
-            'Ημ. από Σχόλιο': it.daysSinceNote,
-            'Σχόλιο Καθηγητή': it.parsedNote.text || '',
-            'Σχόλια Διοίκησης': r.student_comments || '',
-            'Αιτία': it.reason,
-            'Προτεινόμενη Κίνηση': it.action,
-            'Πιθανά Ταιριάσματα Τμήματος': Array.isArray(it.groupPeers) ? it.groupPeers.join(', ') : '',
-            'Προτεινόμενο Μήνυμα': it.suggestedMsg || ''
-          };
-        });
-
-      // Sheet 3: Σύνοψη Ανάλυσης
-      const total = targetReqs.length;
-      const pctOf = (cnt, base = total) => base > 0 ? +((cnt / base) * 100).toFixed(1) : 0;
-      const today = new Date().toISOString().slice(0, 10);
-      const summaryRows = [
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Ημερομηνία Εξαγωγής', 'Πλήθος / Τιμή': today, 'Ποσοστό (%)': '', 'Σημείωση': '' },
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Εύρος', 'Πλήθος / Τιμή': useFiltered ? `Φιλτραρισμένα (${total} / ${requests.length})` : `Όλα τα Αιτήματα (${total})`, 'Ποσοστό (%)': pctOf(total, requests.length), 'Σημείωση': describeActiveRequestFilters() },
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Alarm >5 ημ. (χωρίς σχόλια)', 'Πλήθος / Τιμή': targetReqs.filter(hasRequestAlarm).length, 'Ποσοστό (%)': pctOf(targetReqs.filter(hasRequestAlarm).length), 'Σημείωση': '' },
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Εκκρεμή χωρίς Σχόλιο Καθηγητή', 'Πλήθος / Τιμή': targetReqs.filter(isPendingWithoutTutorComment).length, 'Ποσοστό (%)': pctOf(targetReqs.filter(isPendingWithoutTutorComment).length), 'Σημείωση': 'Εξαιρούνται μελλοντικά εξάμηνα' },
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Unistudents', 'Πλήθος / Τιμή': targetReqs.filter(r => r.is_unistudents).length, 'Ποσοστό (%)': pctOf(targetReqs.filter(r => r.is_unistudents).length), 'Σημείωση': '' },
-        { 'Ενότητα': 'Γενικά', 'Ένδειξη': 'Χωρίς Email Φοιτητή', 'Πλήθος / Τιμή': targetReqs.filter(r => !(r.students?.email || '').trim()).length, 'Ποσοστό (%)': pctOf(targetReqs.filter(r => !(r.students?.email || '').trim()).length), 'Σημείωση': '' }
-      ];
-
-      const statusOrder = ['OK', 'ΟΛΟΚΛΗΡΩΘΗΚΕ', 'ΕΚΚΡΕΜΕΣ', 'ΑΡΝΗΣΗ', 'ΑΚΥΡΩΘΗΚΕ'];
-      statusOrder.forEach(st => {
-        const cnt = targetReqs.filter(r => (r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ' ? 'ΑΡΝΗΣΗ' : r.status) === st).length;
-        summaryRows.push({ 'Ενότητα': 'Κατάσταση', 'Ένδειξη': st, 'Πλήθος / Τιμή': cnt, 'Ποσοστό (%)': pctOf(cnt), 'Σημείωση': '' });
-      });
-
-      const advFiltered = advisorItemsAll.filter(it => !useFiltered || targetIdSet.has(it.req.id));
-      [
-        ['RISK', '🔴 Κίνδυνος / Άρνηση'],
-        ['NO_COMMENT', '🟠 Χωρίς Σχόλιο'],
-        ['STALE', '🟡 Follow-up'],
-        ['GROUP', '🟣 Αναμονή Τμήματος'],
-        ['READY', '🟢 Έτοιμα για Κλείσιμο'],
-        ['FUTURE', '🔵 Μελλοντικά'],
-        ['FRESH', '⚪ Πρόσφατα']
-      ].forEach(([catKey, label]) => {
-        const cnt = advFiltered.filter(x => x.category === catKey).length;
-        summaryRows.push({ 'Ενότητα': 'Έξυπνος Έλεγχος', 'Ένδειξη': label, 'Πλήθος / Τιμή': cnt, 'Ποσοστό (%)': pctOf(cnt, advFiltered.length), 'Σημείωση': 'Επί εκκρεμών' });
-      });
-
-      const tutorMap = {};
-      targetReqs.forEach(r => {
-        const tn = (r.alt_tutor_name || r.tutors?.short_name || 'ΧΩΡΙΣ ΑΝΑΘΕΣΗ').trim();
-        if (!tutorMap[tn]) tutorMap[tn] = { total: 0, sat: 0, pend: 0, ref: 0, canc: 0 };
-        const normSt = r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ' ? 'ΑΡΝΗΣΗ' : r.status;
-        tutorMap[tn].total += 1;
-        if (normSt === 'OK' || normSt === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') tutorMap[tn].sat += 1;
-        else if (normSt === 'ΕΚΚΡΕΜΕΣ') tutorMap[tn].pend += 1;
-        else if (normSt === 'ΑΡΝΗΣΗ') tutorMap[tn].ref += 1;
-        else if (normSt === 'ΑΚΥΡΩΘΗΚΕ') tutorMap[tn].canc += 1;
-      });
-      Object.entries(tutorMap).sort((a, b) => b[1].total - a[1].total).forEach(([tn, st]) => {
-        summaryRows.push({
-          'Ενότητα': 'Καθηγητής',
-          'Ένδειξη': tn,
-          'Πλήθος / Τιμή': st.total,
-          'Ποσοστό (%)': pctOf(st.sat, st.total),
-          'Σημείωση': `OK/Ολοκλ: ${st.sat} | Εκκρ: ${st.pend} | Άρνηση: ${st.ref} | Ακυρ: ${st.canc} (% = επιτυχία)`
-        });
-      });
-
-      const instMap = {};
-      targetReqs.forEach(r => {
-        const inst = (r.institution_snapshot || r.students?.institution || 'ΑΛΛΟ').trim();
-        if (!instMap[inst]) instMap[inst] = { total: 0, sat: 0 };
-        instMap[inst].total += 1;
-        if (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') instMap[inst].sat += 1;
-      });
-      Object.entries(instMap).sort((a, b) => b[1].total - a[1].total).forEach(([inst, st]) => {
-        summaryRows.push({ 'Ενότητα': 'Ίδρυμα', 'Ένδειξη': inst, 'Πλήθος / Τιμή': st.total, 'Ποσοστό (%)': pctOf(st.total), 'Σημείωση': `OK/Ολοκλ: ${st.sat}` });
-      });
-
-      const refMap = {};
-      targetReqs.forEach(r => {
-        const rf = (r.referral_source || 'ΜΗ ΔΗΛΩΜΕΝΟ').trim();
-        if (!refMap[rf]) refMap[rf] = { total: 0, sat: 0 };
-        refMap[rf].total += 1;
-        if (r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ') refMap[rf].sat += 1;
-      });
-      Object.entries(refMap).sort((a, b) => b[1].total - a[1].total).forEach(([rf, st]) => {
-        summaryRows.push({ 'Ενότητα': 'Πηγή Προέλευσης', 'Ένδειξη': rf, 'Πλήθος / Τιμή': st.total, 'Ποσοστό (%)': pctOf(st.total), 'Σημείωση': `OK/Ολοκλ: ${st.sat}` });
-      });
-
+      const rows = targetReqs.map((r, i) => buildRequestPageRow(r, i));
       const wb = XLSX.utils.book_new();
-      const wsReqs = XLSX.utils.json_to_sheet(reqRows);
-      autoFitWorksheetCols(wsReqs, reqRows);
-      XLSX.utils.book_append_sheet(wb, wsReqs, 'Αιτήματα');
+      const ws = XLSX.utils.json_to_sheet(rows);
+      autoFitWorksheetCols(ws, rows);
+      if (ws['!ref']) {
+        ws['!autofilter'] = { ref: ws['!ref'] };
+      }
+      XLSX.utils.book_append_sheet(wb, ws, 'Αιτήματα');
 
-      const wsAdv = XLSX.utils.json_to_sheet(advisorRows.length ? advisorRows : [{ 'Μήνυμα': 'Κανένα εκκρεμές αίτημα στο επιλεγμένο εύρος.' }]);
-      if (advisorRows.length) autoFitWorksheetCols(wsAdv, advisorRows);
-      XLSX.utils.book_append_sheet(wb, wsAdv, 'Έξυπνος Έλεγχος');
-
-      const wsSum = XLSX.utils.json_to_sheet(summaryRows);
-      autoFitWorksheetCols(wsSum, summaryRows);
-      XLSX.utils.book_append_sheet(wb, wsSum, 'Σύνοψη Ανάλυσης');
-
+      const today = new Date().toISOString().slice(0, 10);
       const fileName = useFiltered
         ? `PROOSI_Aitimata_Filtra_${today}.xlsx`
-        : `PROOSI_Aitimata_Analysi_${today}.xlsx`;
+        : `PROOSI_Aitimata_${today}.xlsx`;
       XLSX.writeFile(wb, fileName);
-      showToast(`Κατέβηκε: ${fileName} (${total} αιτήματα, 3 φύλλα)`);
+      showToast(`Κατέβηκε: ${fileName} (${rows.length} αιτήματα)`);
     }
-
 checkSession();
   </script>
 </body>
