@@ -278,7 +278,7 @@
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
         <div class="flex items-center justify-between gap-2">
           <label class="text-xs font-semibold text-slate-700">Επόμενο Μάθημα *</label>
-          <button type="button" onclick="openLessonPlanFromHoursModal()" class="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline">📅 Άνοιγμα Πλάνου</button>
+          <button type="button" onclick="openLessonPlanFromHoursModal()" class="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline">📅 Πλάνο Μαθημάτων</button>
         </div>
         <div id="mNextPlanHint" class="hidden text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg px-2.5 py-1.5 font-semibold"></div>
         <input id="mNextLessonAt" type="datetime-local" oninput="hoursModalNextManual = true; if(this.value) document.getElementById('mNextNotSet').checked = false;" class="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" />
@@ -3025,7 +3025,7 @@
                   const dispNext = nextSess ? formatNextLesson(nextSess.start_at) : nextStr;
                   const extraChips = upPlan.length > 1
                     ? `<div class="flex flex-wrap items-center gap-1 pt-1.5 mt-1.5 border-t border-slate-200/70">
-                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο (${upPlan.length}):</span>
+                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο Μαθημάτων (${upPlan.length}):</span>
                          ${upPlan.slice(0, 4).map(ps => `<button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100">${formatShortPlanChip(ps)}</button>`).join('')}
                          ${upPlan.length > 4 ? `<button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="text-[10px] font-bold text-indigo-700 underline">+${upPlan.length - 4} ακόμα</button>` : ''}
                        </div>`
@@ -3042,7 +3042,7 @@
                       ${dispNext ? `<button type="button" onclick="openGoogleCalendarLesson('${first.id}'${nextSess ? `, '${nextSess.start_at}', ${Number(nextSess.duration_hours || 2)}` : ''})" title="Προσθήκη επόμενου μαθήματος σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>` : ''}
                     </div>
                     <div class="flex items-center gap-2 flex-wrap">
-                      <button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο${upPlan.length ? ` (${upPlan.length})` : ''}</button>
+                      <button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο Μαθημάτων${upPlan.length ? ` (${upPlan.length})` : ''}</button>
                       ${first.teams_link ? `<a href="${first.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
                       <button onclick="openScheduleModal('${reqIdsCsv}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
                     </div>
@@ -3156,7 +3156,7 @@
                   const dispNext = nextSess ? formatNextLesson(nextSess.start_at) : nextStr;
                   const extraChips = upPlan.length > 1
                     ? `<div class="flex flex-wrap items-center gap-1 pt-1.5 mt-1.5 border-t border-slate-200/70">
-                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο (${upPlan.length}):</span>
+                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο Μαθημάτων (${upPlan.length}):</span>
                          ${upPlan.slice(0, 4).map(ps => `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100">${formatShortPlanChip(ps)}</button>`).join('')}
                          ${upPlan.length > 4 ? `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-bold text-indigo-700 underline">+${upPlan.length - 4} ακόμα</button>` : ''}
                        </div>`
@@ -3173,7 +3173,7 @@
                       ${dispNext ? `<button type="button" onclick="openGoogleCalendarLesson('${r.id}'${nextSess ? `, '${nextSess.start_at}', ${Number(nextSess.duration_hours || 2)}` : ''})" title="Προσθήκη επόμενου μαθήματος σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>` : ''}
                     </div>
                     <div class="flex items-center gap-2 flex-wrap">
-                      <button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο${upPlan.length ? ` (${upPlan.length})` : ''}</button>
+                      <button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο Μαθημάτων${upPlan.length ? ` (${upPlan.length})` : ''}</button>
                       ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
                       <button onclick="openScheduleModal('${r.id}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
                     </div>
@@ -3314,7 +3314,7 @@
                   const planStrip = pendPlan.length ? `
                     <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2 space-y-1.5 text-xs">
                       <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-bold text-indigo-900">📅 Πλάνο (${pendPlan.length} ${pendPlan.length === 1 ? 'μάθημα' : 'μαθήματα'}): <span class="text-slate-900">${formatShortPlanChip(nextP)}</span></span>
+                        <span class="font-bold text-indigo-900">📅 Πλάνο Μαθημάτων (${pendPlan.length} ${pendPlan.length === 1 ? 'μάθημα' : 'μαθήματα'}): <span class="text-slate-900">${formatShortPlanChip(nextP)}</span></span>
                         <div class="flex items-center gap-1.5">
                           <button type="button" onclick="downloadCoursePlanIcsFor('${r.id}', null)" title="Προσθήκη πλάνου στο Calendar (.ics)" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 ${pendPlan.length > 1 ? `Πλάνο (${pendPlan.length}) .ics` : '.ics'}</button>
                           <button type="button" onclick="openGoogleCalendarLesson('${r.id}', '${nextP.start_at}', ${Number(nextP.duration_hours || 2)})" title="Προσθήκη σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
@@ -3330,7 +3330,7 @@
                     ${planStrip}
                     <div class="flex flex-wrap gap-2">
                       <button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="py-2.5 px-3.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs sm:text-sm active:scale-95 transition">
-                        📅 Πλάνο${pendPlan.length ? ` (${pendPlan.length})` : ' Μαθημάτων'}
+                        📅 Πλάνο Μαθημάτων${pendPlan.length ? ` (${pendPlan.length})` : ''}
                       </button>
                       <button onclick="openStartLessonModal('${r.id}')" class="flex-1 min-w-[180px] bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-semibold text-sm active:scale-95 transition">
                         ✓ Έναρξη Μαθήματος / Τμήματος
@@ -3567,11 +3567,11 @@
                     <div class="flex flex-wrap gap-1.5 pt-1 border-t ${isPend ? 'border-amber-100' : 'border-emerald-100'}">
                       <button onclick="downloadSessionIcs('${r.id}', '${item.start_at}', ${durH}, '${escHtml(item.notes || '').replace(/'/g, '')}')" class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold text-[11px] hover:bg-slate-50">🍎 .ics</button>
                       <button onclick="openGoogleCalendarLesson('${r.id}', '${item.start_at}', ${durH}, '${escHtml(item.notes || '').replace(/'/g, '')}')" class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px] hover:bg-emerald-50">🤖 Google</button>
-                      <button onclick="openLessonPlanModal('${r.id}', ${r.group_id ? `'${r.group_id}'` : 'null'})" class="py-1.5 px-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[11px] hover:bg-indigo-100">📅 Πλάνο</button>
+                      <button onclick="openLessonPlanModal('${r.id}', ${r.group_id ? `'${r.group_id}'` : 'null'})" class="py-1.5 px-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[11px] hover:bg-indigo-100">📅 Πλάνο Μαθημάτων</button>
                       <button onclick="quickDeletePlanSession('${item.id}', '${r.id}', ${r.group_id ? `'${r.group_id}'` : 'null'})" title="Διαγραφή από το πλάνο" class="py-1.5 px-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100">🗑️</button>
                     </div>
                   </div>`;
-              }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα.<br/>Πάτα «📅 Πλάνο» σε οποιοδήποτε μάθημα (Ενεργά ή Επιθυμίες) ή επίλεξέ το από πάνω.</p>'}
+              }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα.<br/>Πάτα «📅 Πλάνο Μαθημάτων» σε οποιοδήποτε μάθημα (Ενεργά ή Επιθυμίες) ή επίλεξέ το από πάνω.</p>'}
             </div>`;
 
           const pastHtml = `
