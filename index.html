@@ -235,7 +235,7 @@
       <div class="grid grid-cols-2 gap-3">
         <div>
           <label class="text-xs font-semibold text-slate-600">Ημερομηνία *</label>
-          <input id="mDate" type="date" required class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
+          <input id="mDate" type="date" required onchange="refreshHoursModalPlanHint()" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
         </div>
         <div>
           <label class="text-xs font-semibold text-slate-600">Ώρες *</label>
@@ -276,10 +276,14 @@
       </div>
 
       <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
-        <label class="text-xs font-semibold text-slate-700 block">Επόμενο Μάθημα *</label>
-        <input id="mNextLessonAt" type="datetime-local" oninput="if(this.value) document.getElementById('mNextNotSet').checked = false;" class="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" />
+        <div class="flex items-center justify-between gap-2">
+          <label class="text-xs font-semibold text-slate-700">Επόμενο Μάθημα *</label>
+          <button type="button" onclick="openLessonPlanFromHoursModal()" class="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 underline">📅 Άνοιγμα Πλάνου</button>
+        </div>
+        <div id="mNextPlanHint" class="hidden text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-900 rounded-lg px-2.5 py-1.5 font-semibold"></div>
+        <input id="mNextLessonAt" type="datetime-local" oninput="hoursModalNextManual = true; if(this.value) document.getElementById('mNextNotSet').checked = false;" class="w-full border border-slate-300 rounded-lg p-2 text-xs bg-white" />
         <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
-          <input id="mNextNotSet" type="checkbox" onchange="if(this.checked) document.getElementById('mNextLessonAt').value = '';" class="w-4 h-4 rounded accent-red-800" />
+          <input id="mNextNotSet" type="checkbox" onchange="hoursModalNextManual = true; if(this.checked) document.getElementById('mNextLessonAt').value = '';" class="w-4 h-4 rounded accent-red-800" />
           <span>Δεν έχει οριστεί ακόμα</span>
         </label>
       </div>
@@ -486,9 +490,9 @@
         <p class="text-[10px] text-amber-800">Όταν η εργασία γίνει <strong>OK</strong> ή <strong>Ολοκληρωθεί</strong>, καταχωρούνται αυτόματα η χρέωση φοιτητή και η αμοιβή καθηγητή.</p>
       </div>
 
-      <!-- Τιμολόγηση & Ειδική Έκπτωση (μόνο σε Επεξεργασία) -->
+      <!-- Τιμολόγηση (μόνο σε Επεξεργασία) -->
       <div id="nrPricingBlock" class="space-y-2">
-        <div class="grid grid-cols-3 gap-2 items-end">
+        <div class="grid grid-cols-2 gap-2 items-end">
           <div>
             <label class="text-[11px] font-semibold text-slate-600">Τιμολόγηση</label>
             <select id="nrPackageSelect" onchange="onPackageChange()" class="w-full mt-1 border rounded-lg p-2 text-xs font-medium"></select>
@@ -497,13 +501,21 @@
             <label id="nrRateLabel" class="text-[11px] font-semibold text-slate-600">Χρέωση (€)</label>
             <input id="nrAmountInput" type="number" step="0.5" oninput="updateNrBillingSummary()" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold" />
           </div>
-          <div>
-            <label class="text-[11px] font-semibold text-slate-600">Ειδ. Έκπτωση (%)</label>
-            <input id="nrDiscountInput" type="number" step="1" min="0" max="100" value="0" oninput="updateNrBillingSummary()" class="w-full mt-1 border rounded-lg p-2 text-sm font-bold text-rose-700" />
-          </div>
         </div>
         <div id="nrBillingSummary" class="text-xs bg-red-50 text-red-900 border border-red-100 rounded-lg p-2.5 font-medium"></div>
         <div id="nrPkgChangeHint" class="hidden text-[11px] bg-amber-50 text-amber-900 border border-amber-200 rounded-lg p-2"></div>
+      </div>
+
+      <!-- Ειδική Έκπτωση (%) — διαθέσιμη και σε Νέο Αίτημα και σε Επεξεργασία -->
+      <div id="nrDiscountWrap" class="flex items-center justify-between gap-3 bg-rose-50/60 border border-rose-200 rounded-xl px-3 py-2">
+        <div>
+          <label for="nrDiscountInput" class="text-xs font-bold text-rose-900">🏷️ Ειδική Έκπτωση (%)</label>
+          <p class="text-[10px] text-rose-700/80">Αφαιρείται μόνο από το κέρδος του φροντιστηρίου (0 = καμία έκπτωση)</p>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <input id="nrDiscountInput" type="number" step="1" min="0" max="100" value="0" oninput="updateNrBillingSummary()" class="w-20 border border-rose-300 rounded-lg px-2 py-1.5 text-sm font-extrabold text-rose-700 text-right bg-white outline-none focus:border-red-800" />
+          <span class="text-xs font-bold text-rose-800">%</span>
+        </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2 items-center bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
@@ -1293,6 +1305,175 @@
     </div>
   </div>
 
+  <!-- 18. Modal Πλάνου Μαθημάτων (Καθηγητής — Ενεργά, Επιθυμίες & Ημερολόγιο) -->
+  <div id="lessonPlanModal" class="hidden fixed inset-0 bg-black/50 z-40 flex items-end sm:items-center justify-center p-3 overflow-y-auto">
+    <div class="bg-white w-full max-w-xl rounded-2xl p-5 shadow-xl my-auto max-h-[92vh] flex flex-col space-y-3">
+      <div class="flex justify-between items-start gap-2 border-b border-slate-100 pb-2.5">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h2 class="font-bold text-lg text-slate-900">📅 Πλάνο Μαθημάτων</h2>
+            <span id="lpStatusBadge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full"></span>
+          </div>
+          <p id="lpSubtitle" class="text-xs text-slate-500 mt-0.5 break-words"></p>
+        </div>
+        <button type="button" onclick="closeModal('lessonPlanModal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg leading-none px-1">✕</button>
+      </div>
+
+      <div id="lpFallbackBanner" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-[11px] text-amber-900 flex flex-wrap items-center justify-between gap-2">
+        <span>⚠️ Τοπική αποθήκευση (τρέξε το SQL <code>lesson_plan_sessions</code> στο Supabase για συγχρονισμό σε όλες τις συσκευές).</span>
+        <button type="button" onclick="copyTextToClipboard(LESSON_PLAN_SQL, 'Το SQL για lesson_plan_sessions αντιγράφηκε!')" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white font-bold text-[10px] shrink-0">📋 Αντιγραφή SQL</button>
+      </div>
+
+      <!-- Mode switch: Single vs Recurring -->
+      <div class="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-xl text-xs shrink-0">
+        <button type="button" id="lpModeSingleBtn" onclick="setLessonPlanAddMode('single')" class="py-2 rounded-lg font-bold bg-red-800 text-white transition">+ 1 Μάθημα</button>
+        <button type="button" id="lpModeRecBtn" onclick="setLessonPlanAddMode('recurring')" class="py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition">🔁 Επαναλαμβανόμενο Πλάνο</button>
+      </div>
+
+      <!-- Add Single Session -->
+      <div id="lpSingleForm" class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2 shrink-0">
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Ημερομηνία *</label>
+            <input id="lpSingleDate" type="date" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Ώρα Έναρξης *</label>
+            <input id="lpSingleTime" type="time" value="18:00" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="text-[11px] font-semibold text-slate-600">Διάρκεια (ώρ.)</label>
+            <input id="lpSingleHours" type="number" step="0.5" min="0.5" max="12" value="2" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-bold" />
+          </div>
+        </div>
+        <div class="flex gap-2">
+          <input id="lpSingleNote" type="text" placeholder="Σημείωση (προαιρετικό, π.χ. Κεφ. 2 / επανάληψη)..." class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
+          <button type="button" id="lpAddSingleBtn" onclick="addSinglePlanSession()" class="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-700 text-white text-xs font-bold shadow-sm active:scale-95 transition shrink-0">+ Προσθήκη</button>
+        </div>
+      </div>
+
+      <!-- Add Recurring Sessions -->
+      <div id="lpRecForm" class="hidden bg-indigo-50/50 border border-indigo-200 rounded-xl p-3 space-y-2.5 shrink-0">
+        <div>
+          <label class="text-[11px] font-bold text-indigo-900 block mb-1">Ημέρες Εβδομάδας *</label>
+          <div id="lpRecDaysWrap" class="grid grid-cols-7 gap-1 text-[11px]">
+            <button type="button" data-dow="1" onclick="toggleLpRecDay(1)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Δευ</button>
+            <button type="button" data-dow="2" onclick="toggleLpRecDay(2)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Τρι</button>
+            <button type="button" data-dow="3" onclick="toggleLpRecDay(3)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Τετ</button>
+            <button type="button" data-dow="4" onclick="toggleLpRecDay(4)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Πεμ</button>
+            <button type="button" data-dow="5" onclick="toggleLpRecDay(5)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Παρ</button>
+            <button type="button" data-dow="6" onclick="toggleLpRecDay(6)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Σαβ</button>
+            <button type="button" data-dow="0" onclick="toggleLpRecDay(0)" class="lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300">Κυρ</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Από Ημ/νία *</label>
+            <input id="lpRecStartDate" type="date" onchange="updateLpRecPreview()" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Ώρα *</label>
+            <input id="lpRecTime" type="time" value="18:00" onchange="updateLpRecPreview()" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Διάρκεια (ώρ.)</label>
+            <input id="lpRecHours" type="number" step="0.5" min="0.5" max="12" value="2" oninput="updateLpRecPreview()" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-bold" />
+          </div>
+          <div>
+            <label class="text-[11px] font-semibold text-slate-600">Πλήθος μαθ.</label>
+            <input id="lpRecCount" type="number" min="1" max="40" value="4" oninput="updateLpRecPreview()" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-bold" />
+          </div>
+        </div>
+        <div id="lpRecPreview" class="text-[11px] text-indigo-900 bg-white/90 border border-indigo-100 rounded-lg px-2.5 py-1.5 leading-snug"></div>
+        <div class="flex gap-2">
+          <input id="lpRecNote" type="text" placeholder="Κοινή σημείωση (προαιρετικό)..." class="flex-1 border border-slate-300 rounded-lg px-2.5 py-2 text-xs bg-white" />
+          <button type="button" id="lpAddRecBtn" onclick="addRecurringPlanSessions()" class="px-4 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold shadow-sm active:scale-95 transition shrink-0">+ Δημιουργία Πλάνου</button>
+        </div>
+      </div>
+
+      <!-- Planned Sessions List -->
+      <div class="flex justify-between items-center text-xs shrink-0 px-0.5">
+        <span id="lpCountLabel" class="font-bold text-slate-700">Προγραμματισμένα μαθήματα: 0</span>
+        <span class="text-[10px] text-slate-400">Πάτα ✏️ για τροποποίηση ή 🗑️ για διαγραφή</span>
+      </div>
+      <div id="lpSessionsList" class="overflow-y-auto space-y-2 pr-1 flex-1 min-h-[120px]"></div>
+
+      <!-- Footer -->
+      <div class="pt-2.5 border-t border-slate-100 space-y-2 shrink-0">
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onclick="downloadCoursePlanIcs()" class="flex-1 min-w-[170px] py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+            📥 Όλο το Πλάνο στο Calendar (.ics)
+          </button>
+          <button type="button" onclick="clearCoursePlanSessions()" class="py-2.5 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs transition" title="Διαγραφή όλων των προγραμματισμένων μαθημάτων του πλάνου">
+            🗑️ Καθαρισμός
+          </button>
+        </div>
+        <button type="button" onclick="closeModal('lessonPlanModal')" class="w-full py-2.5 rounded-xl bg-slate-800 text-white font-semibold text-sm">Κλείσιμο</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 19. Modal Επιβεβαίωσης Επόμενου Μαθήματος (κατά την Καταχώριση Ωρών) -->
+  <div id="confirmNextLessonModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 shadow-2xl my-auto space-y-4">
+      <div>
+        <h2 class="font-extrabold text-lg text-slate-900">📅 Επιβεβαίωση Επόμενου Μαθήματος</h2>
+        <p id="cnlSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+      </div>
+
+      <div class="bg-indigo-50/80 border border-indigo-200 rounded-2xl p-4 space-y-1.5 text-center">
+        <span id="cnlSourceBadge" class="inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-700 text-white"></span>
+        <p class="text-xs text-slate-600 pt-1">Το επόμενο μάθημα είναι προγραμματισμένο για:</p>
+        <p id="cnlDateDisplay" class="text-base font-extrabold text-indigo-950 leading-snug"></p>
+        <p id="cnlExtraHint" class="hidden text-[11px] font-semibold text-indigo-700"></p>
+      </div>
+
+      <!-- Main Confirm / Change Buttons -->
+      <div id="cnlMainActions" class="space-y-2">
+        <button type="button" id="cnlConfirmBtn" onclick="confirmNextLessonAndSave()" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-sm shadow-sm active:scale-95 transition">
+          ✓ Επιβεβαίωση &amp; Αποθήκευση Ωρών
+        </button>
+        <button type="button" onclick="toggleCnlEditMode(true)" class="w-full py-2.5 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-950 font-bold text-xs transition">
+          ✏️ Αλλαγή Ημερομηνίας / Ώρας
+        </button>
+      </div>
+
+      <!-- Inline Edit Next Lesson Box -->
+      <div id="cnlEditBox" class="hidden bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-slate-800">Ορισμός Νέου Επόμενου Μαθήματος</span>
+          <button type="button" onclick="toggleCnlEditMode(false)" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 underline">Ακύρωση αλλαγής</button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600">Ημερομηνία</label>
+            <input id="cnlEditDate" type="date" oninput="if(this.value) document.getElementById('cnlEditNotSet').checked = false;" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div>
+            <label class="text-[10px] font-semibold text-slate-600">Ώρα</label>
+            <input id="cnlEditTime" type="time" oninput="if(this.value) document.getElementById('cnlEditNotSet').checked = false;" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-semibold" />
+          </div>
+          <div class="col-span-2 sm:col-span-1">
+            <label class="text-[10px] font-semibold text-slate-600">Διάρκεια (ώρ.)</label>
+            <input id="cnlEditHours" type="number" step="0.5" min="0.5" max="12" value="2" class="w-full mt-0.5 border border-slate-300 rounded-lg p-2 text-xs bg-white font-bold" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+          <input id="cnlEditNotSet" type="checkbox" onchange="if(this.checked){ document.getElementById('cnlEditDate').value=''; document.getElementById('cnlEditTime').value=''; }" class="w-4 h-4 rounded accent-red-800" />
+          <span>Δεν έχει οριστεί ακόμα (χωρίς επόμενο μάθημα)</span>
+        </label>
+        <p class="text-[10px] text-slate-500">Η αλλαγή θα ενημερώσει αυτόματα και το πλάνο μαθημάτων.</p>
+        <button type="button" id="cnlSaveChangedBtn" onclick="saveHoursWithChangedNextLesson()" class="w-full py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+          💾 Αποθήκευση με Νέα Ημερομηνία
+        </button>
+      </div>
+
+      <button type="button" onclick="closeModal('confirmNextLessonModal')" class="w-full py-2 rounded-xl border border-slate-300 text-slate-600 font-semibold text-xs">
+        ← Πίσω στην Καταχώριση Ωρών
+      </button>
+    </div>
+  </div>
+
   <!-- Floating Multi-Select Dropdown για Κατάσταση Αιτημάτων -->
   <div id="reqStatusDropdownMenu" class="hidden fixed z-50 bg-slate-800 text-white border border-slate-600 rounded-xl shadow-2xl p-2 min-w-[215px] space-y-1 text-xs"></div>
 
@@ -1328,6 +1509,9 @@
     let studentReviews = [];
     let adminTasks = [];
     let tasksUsingFallback = false;
+    let lessonPlanSessions = [];
+    let lessonPlanUsingFallback = false;
+    let tutorScheduleRange = 'ALL';
     let tasksTabState = {
       assigneeFilter: 'ALL',
       statusFilter: 'ALL',
@@ -2025,6 +2209,7 @@
       updateNotifBadge();
 
       await loadAdminTasks();
+      await loadLessonPlanSessions();
     }
 
     const NTFY_TOPIC = 'proosi-lessons-749281';
@@ -2522,6 +2707,8 @@
       const reqDone = combinedReqsForCount.filter(r => r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ').length;
       const reqCancelled = combinedReqsForCount.filter(r => r.status === 'ΑΚΥΡΩΘΗΚΕ').length;
       const reqRefused = combinedReqsForCount.filter(r => r.status === 'ΑΡΝΗΣΗ' || r.status === 'ΑΔΥΝΑΜΙΑ ΚΑΘΗΓΗΤΗ').length;
+      const reqPct = (n) => reqTotal > 0 ? ((n / reqTotal) * 100).toFixed(1) : '0.0';
+      const reqSatPct = reqPct(reqActive + reqDone);
 
       // Ανάλυση Εξόδων περιόδου ανά κατηγορία (με δεδουλευμένες αμοιβές καθηγητών)
       const catTotals = {};
@@ -2594,26 +2781,32 @@
             <div class="bg-red-50/70 border border-red-200 rounded-xl py-2 px-2">
               <p class="text-[10px] font-bold text-red-900">Συνολικά Αιτήματα</p>
               <p class="text-base font-extrabold text-red-800">${reqTotal}</p>
+              <p class="text-[10px] font-bold text-red-700/80">Ικανοπ.: ${reqSatPct}%</p>
             </div>
             <div class="bg-emerald-50/50 border border-emerald-100 rounded-xl py-2 px-2">
               <p class="text-[10px] font-semibold text-emerald-800">Υλοποιούνται (OK)</p>
               <p class="text-base font-extrabold text-emerald-700">${reqActive}</p>
+              <p class="text-[10px] font-bold text-emerald-700/80">${reqPct(reqActive)}%</p>
             </div>
             <div class="bg-amber-50/50 border border-amber-100 rounded-xl py-2 px-2">
               <p class="text-[10px] font-semibold text-amber-800">Εκκρεμή Αιτήματα</p>
               <p class="text-base font-extrabold text-amber-700">${reqPending}</p>
+              <p class="text-[10px] font-bold text-amber-700/80">${reqPct(reqPending)}%</p>
             </div>
             <div class="bg-blue-50/50 border border-blue-100 rounded-xl py-2 px-2">
               <p class="text-[10px] font-semibold text-blue-800">Ολοκληρωμένα</p>
               <p class="text-base font-extrabold text-blue-700">${reqDone}</p>
+              <p class="text-[10px] font-bold text-blue-700/80">${reqPct(reqDone)}%</p>
             </div>
             <div class="bg-slate-50 border border-slate-200 rounded-xl py-2 px-2">
               <p class="text-[10px] font-semibold text-slate-600">Ακυρώθηκε</p>
               <p class="text-base font-extrabold text-slate-700">${reqCancelled}</p>
+              <p class="text-[10px] font-bold text-slate-500">${reqPct(reqCancelled)}%</p>
             </div>
             <div class="bg-rose-50/60 border border-rose-200 rounded-xl py-2 px-2">
               <p class="text-[10px] font-semibold text-rose-800">Άρνηση</p>
               <p class="text-base font-extrabold text-rose-700">${reqRefused}</p>
+              <p class="text-[10px] font-bold text-rose-700/80">${reqPct(reqRefused)}%</p>
             </div>
           </div>
 
@@ -2826,20 +3019,37 @@
                     <span class="underline shrink-0">Συμπλήρωση →</span>
                   </button>` : ''}
 
-                <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-slate-500">Επόμενο:</span>
-                    <strong class="${nextStr ? 'text-slate-900' : 'text-slate-400'}">${nextStr || 'Μη ορισμένο'}</strong>
-                    ${nextStr ? `
-                      <button type="button" onclick="downloadLessonIcs('${first.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>
-                      <button type="button" onclick="openGoogleCalendarLesson('${first.id}')" title="Προσθήκη σε Google Calendar (Android)" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
-                    ` : ''}
+                ${(() => {
+                  const upPlan = getUpcomingPlannedSessionsForTarget(first.id, gid);
+                  const nextSess = upPlan[0] || null;
+                  const dispNext = nextSess ? formatNextLesson(nextSess.start_at) : nextStr;
+                  const extraChips = upPlan.length > 1
+                    ? `<div class="flex flex-wrap items-center gap-1 pt-1.5 mt-1.5 border-t border-slate-200/70">
+                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο (${upPlan.length}):</span>
+                         ${upPlan.slice(0, 4).map(ps => `<button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100">${formatShortPlanChip(ps)}</button>`).join('')}
+                         ${upPlan.length > 4 ? `<button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="text-[10px] font-bold text-indigo-700 underline">+${upPlan.length - 4} ακόμα</button>` : ''}
+                       </div>`
+                    : '';
+                  return `
+                <div class="text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-slate-500">Επόμενο:</span>
+                      <strong class="${dispNext ? 'text-slate-900' : 'text-slate-400'}">${dispNext || 'Μη ορισμένο'}</strong>
+                      ${upPlan.length > 1
+                        ? `<button type="button" onclick="downloadCoursePlanIcsFor('${first.id}', '${gid}')" title="Προσθήκη όλου του πλάνου (${upPlan.length} μαθήματα) σε Apple / Android / Outlook" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 Πλάνο (${upPlan.length}) .ics</button>`
+                        : (dispNext ? `<button type="button" onclick="downloadLessonIcs('${first.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>` : '')}
+                      ${dispNext ? `<button type="button" onclick="openGoogleCalendarLesson('${first.id}'${nextSess ? `, '${nextSess.start_at}', ${Number(nextSess.duration_hours || 2)}` : ''})" title="Προσθήκη επόμενου μαθήματος σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <button type="button" onclick="openLessonPlanModal('${first.id}', '${gid}')" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο${upPlan.length ? ` (${upPlan.length})` : ''}</button>
+                      ${first.teams_link ? `<a href="${first.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
+                      <button onclick="openScheduleModal('${reqIdsCsv}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
+                    </div>
                   </div>
-                  <div class="flex items-center gap-2">
-                    ${first.teams_link ? `<a href="${first.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
-                    <button onclick="openScheduleModal('${reqIdsCsv}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
-                  </div>
-                </div>
+                  ${extraChips}
+                </div>`;
+                })()}
 
                 ${pendingForAdd.length ? `
                   <div class="flex gap-1.5 items-center pt-0.5">
@@ -2940,20 +3150,37 @@
                     <span class="underline shrink-0">Συμπλήρωση →</span>
                   </button>` : ''}
 
-                <div class="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
-                  <div class="flex items-center gap-1.5 flex-wrap">
-                    <span class="text-slate-500">Επόμενο:</span>
-                    <strong class="${nextStr ? 'text-slate-900' : 'text-slate-400'}">${nextStr || 'Μη ορισμένο'}</strong>
-                    ${nextStr ? `
-                      <button type="button" onclick="downloadLessonIcs('${r.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>
-                      <button type="button" onclick="openGoogleCalendarLesson('${r.id}')" title="Προσθήκη σε Google Calendar (Android)" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
-                    ` : ''}
+                ${(() => {
+                  const upPlan = getUpcomingPlannedSessionsForTarget(r.id, null);
+                  const nextSess = upPlan[0] || null;
+                  const dispNext = nextSess ? formatNextLesson(nextSess.start_at) : nextStr;
+                  const extraChips = upPlan.length > 1
+                    ? `<div class="flex flex-wrap items-center gap-1 pt-1.5 mt-1.5 border-t border-slate-200/70">
+                         <span class="text-[10px] font-bold text-indigo-800 mr-0.5">Πλάνο (${upPlan.length}):</span>
+                         ${upPlan.slice(0, 4).map(ps => `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-900 border border-indigo-200 hover:bg-indigo-100">${formatShortPlanChip(ps)}</button>`).join('')}
+                         ${upPlan.length > 4 ? `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-bold text-indigo-700 underline">+${upPlan.length - 4} ακόμα</button>` : ''}
+                       </div>`
+                    : '';
+                  return `
+                <div class="text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-100">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="text-slate-500">Επόμενο:</span>
+                      <strong class="${dispNext ? 'text-slate-900' : 'text-slate-400'}">${dispNext || 'Μη ορισμένο'}</strong>
+                      ${upPlan.length > 1
+                        ? `<button type="button" onclick="downloadCoursePlanIcsFor('${r.id}', null)" title="Προσθήκη όλου του πλάνου (${upPlan.length} μαθήματα) σε Apple / Android / Outlook" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 Πλάνο (${upPlan.length}) .ics</button>`
+                        : (dispNext ? `<button type="button" onclick="downloadLessonIcs('${r.id}')" title="Προσθήκη σε Apple / iOS / Outlook Ημερολόγιο" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 .ics</button>` : '')}
+                      ${dispNext ? `<button type="button" onclick="openGoogleCalendarLesson('${r.id}'${nextSess ? `, '${nextSess.start_at}', ${Number(nextSess.duration_hours || 2)}` : ''})" title="Προσθήκη επόμενου μαθήματος σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>` : ''}
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-800 font-bold text-[11px] transition">📅 Πλάνο${upPlan.length ? ` (${upPlan.length})` : ''}</button>
+                      ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
+                      <button onclick="openScheduleModal('${r.id}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
+                    </div>
                   </div>
-                  <div class="flex items-center gap-2">
-                    ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="text-blue-700 font-bold underline">🎥 Teams</a>` : ''}
-                    <button onclick="openScheduleModal('${r.id}')" class="text-red-800 font-bold underline">ℹ️ Πληροφορίες Μαθήματος</button>
-                  </div>
-                </div>
+                  ${extraChips}
+                </div>`;
+                })()}
 
                 <div class="flex flex-wrap gap-2 pt-1">
                   <button onclick="openHoursModal('${r.id}')" class="flex-1 min-w-[150px] bg-red-800 text-white py-2.5 rounded-xl font-semibold text-sm active:scale-95 transition">
@@ -3081,9 +3308,35 @@
                 </div>`;
                 })()}
 
-                <button onclick="openStartLessonModal('${r.id}')" class="w-full bg-emerald-600 text-white py-2.5 rounded-xl font-semibold text-sm active:scale-95 transition">
-                  ✓ Έναρξη Μαθήματος / Τμήματος
-                </button>
+                ${(() => {
+                  const pendPlan = getUpcomingPlannedSessionsForTarget(r.id, null);
+                  const nextP = pendPlan[0] || null;
+                  const planStrip = pendPlan.length ? `
+                    <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2 space-y-1.5 text-xs">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-bold text-indigo-900">📅 Πλάνο (${pendPlan.length} ${pendPlan.length === 1 ? 'μάθημα' : 'μαθήματα'}): <span class="text-slate-900">${formatShortPlanChip(nextP)}</span></span>
+                        <div class="flex items-center gap-1.5">
+                          <button type="button" onclick="downloadCoursePlanIcsFor('${r.id}', null)" title="Προσθήκη πλάνου στο Calendar (.ics)" class="px-1.5 py-0.5 rounded bg-white border border-slate-300 text-[10px] font-bold text-slate-700 hover:bg-slate-100">🍎 ${pendPlan.length > 1 ? `Πλάνο (${pendPlan.length}) .ics` : '.ics'}</button>
+                          <button type="button" onclick="openGoogleCalendarLesson('${r.id}', '${nextP.start_at}', ${Number(nextP.duration_hours || 2)})" title="Προσθήκη σε Google Calendar" class="px-1.5 py-0.5 rounded bg-white border border-emerald-300 text-[10px] font-bold text-emerald-800 hover:bg-emerald-50">🤖 Google</button>
+                        </div>
+                      </div>
+                      ${pendPlan.length > 1 ? `
+                        <div class="flex flex-wrap gap-1">
+                          ${pendPlan.slice(0, 5).map(ps => `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-indigo-900 border border-indigo-200 hover:bg-indigo-100">${formatShortPlanChip(ps)}</button>`).join('')}
+                          ${pendPlan.length > 5 ? `<button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="text-[10px] font-bold text-indigo-700 underline">+${pendPlan.length - 5} ακόμα</button>` : ''}
+                        </div>` : ''}
+                    </div>` : '';
+                  return `
+                    ${planStrip}
+                    <div class="flex flex-wrap gap-2">
+                      <button type="button" onclick="openLessonPlanModal('${r.id}', null)" class="py-2.5 px-3.5 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs sm:text-sm active:scale-95 transition">
+                        📅 Πλάνο${pendPlan.length ? ` (${pendPlan.length})` : ' Μαθημάτων'}
+                      </button>
+                      <button onclick="openStartLessonModal('${r.id}')" class="flex-1 min-w-[180px] bg-emerald-600 hover:bg-emerald-700 text-white py-2.5 px-4 rounded-xl font-semibold text-sm active:scale-95 transition">
+                        ✓ Έναρξη Μαθήματος / Τμήματος
+                      </button>
+                    </div>`;
+                })()}
               </div>`;
           }).join('') : '<p class="text-center text-slate-500 py-8 text-sm">Δεν υπάρχουν εκκρεμείς επιθυμίες για αυτό το φίλτρο.</p>';
 
@@ -3228,20 +3481,13 @@
             if (!hasLog) myMissed.push(r);
           });
 
-          // 2. Επόμενες 7 ημέρες (ομαδοποιημένα τμήματα)
-          const seenUpGrp = new Set();
-          const myUpcoming = [];
-          myReqs.filter(r => r.status === 'OK' && r.next_lesson_at).forEach(r => {
-            if (r.group_id) {
-              if (seenUpGrp.has(r.group_id)) return;
-              seenUpGrp.add(r.group_id);
-            }
-            const dt = new Date(r.next_lesson_at);
-            if (!isNaN(dt.getTime()) && dt >= twoHoursAgo && dt <= sevenDaysAhead) {
-              myUpcoming.push(r);
-            }
+          // 2. Όλο το προγραμματισμένο πλάνο μαθημάτων του καθηγητή (Ενεργά + Επιθυμίες)
+          const allMyPlanned = getAllUpcomingSessionsForTutor(currentTutorId);
+          const weekMyPlanned = allMyPlanned.filter(item => {
+            const dt = new Date(item.start_at);
+            return !isNaN(dt.getTime()) && dt <= sevenDaysAhead;
           });
-          myUpcoming.sort((a, b) => new Date(a.next_lesson_at) - new Date(b.next_lesson_at));
+          const myUpcoming = tutorScheduleRange === 'WEEK' ? weekMyPlanned : allMyPlanned;
 
           // 3. Τελευταίες 7 ημέρες (πραγματοποιημένα μαθήματα)
           const myPastLogs = myLogs.filter(l => l.lesson_date && l.lesson_date >= sevenDaysAgoStr);
@@ -3286,10 +3532,14 @@
           const upcomingHtml = `
             <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3 shadow-sm">
               <div class="flex flex-wrap justify-between items-center gap-2">
-                <h3 class="font-bold text-sm text-emerald-800">📅 Επόμενη Εβδομάδα (${myUpcoming.length})</h3>
-                ${myUpcoming.length ? `<button onclick="downloadAllUpcomingIcs()" class="px-3 py-1.5 rounded-xl bg-slate-800 text-white text-[11px] font-bold active:scale-95 transition">📥 Όλα σε Apple/Android (.ics)</button>` : ''}
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <button type="button" onclick="tutorScheduleRange='ALL'; render();" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition ${tutorScheduleRange === 'ALL' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">📅 Όλο το Πλάνο (${allMyPlanned.length})</button>
+                  <button type="button" onclick="tutorScheduleRange='WEEK'; render();" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition ${tutorScheduleRange === 'WEEK' ? 'bg-emerald-700 text-white shadow-xs' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">7 Ημέρες (${weekMyPlanned.length})</button>
+                </div>
+                ${myUpcoming.length ? `<button onclick="downloadAllUpcomingIcs(tutorScheduleRange)" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-[11px] font-bold active:scale-95 transition">📥 Όλα στο Calendar (.ics)</button>` : ''}
               </div>
-              ${myUpcoming.length ? myUpcoming.map(r => {
+              ${myUpcoming.length ? myUpcoming.map(item => {
+                const r = item.req;
                 const members = r.group_id ? myReqs.filter(m => m.group_id === r.group_id && m.status === 'OK') : [r];
                 const title = r.group_id
                   ? `👥 ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
@@ -3297,25 +3547,31 @@
                 const subNames = r.group_id
                   ? members.map(m => `${m.students?.last_name || ''} ${m.students?.first_name || ''}`.trim()).join(', ')
                   : (r.students?.phone ? `📞 ${r.students.phone}` : '');
-                const dtNice = formatGreekNextLessonLine(r.next_lesson_at, 2);
-                const idsCsv = members.map(m => m.id).join(',');
+                const durH = Number(item.duration_hours || 2);
+                const dtNice = formatGreekNextLessonLine(item.start_at, durH);
+                const isPend = r.status === 'ΕΚΚΡΕΜΕΣ';
                 return `
-                  <div class="bg-emerald-50/40 border border-emerald-200/70 rounded-xl p-3 space-y-2 text-xs">
+                  <div class="${isPend ? 'bg-amber-50/50 border-amber-200/80' : 'bg-emerald-50/40 border-emerald-200/70'} border rounded-xl p-3 space-y-2 text-xs">
                     <div class="flex justify-between items-start gap-2">
                       <div>
-                        <span class="font-extrabold text-emerald-900">🕒 ${dtNice}</span>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                          <span class="font-extrabold ${isPend ? 'text-amber-900' : 'text-emerald-900'}">🕒 ${dtNice} (${durH} ώρ.)</span>
+                          ${isPend ? '<span class="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300">⏳ Επιθυμία</span>' : ''}
+                        </div>
                         <p class="font-bold text-sm text-slate-900 mt-0.5">${title}</p>
                         ${subNames ? `<p class="text-[11px] text-slate-500">${subNames}</p>` : ''}
+                        ${item.notes ? `<p class="text-[11px] text-indigo-800 bg-white/80 rounded px-2 py-0.5 border border-indigo-100 mt-1">📝 ${escHtml(item.notes)}</p>` : ''}
                       </div>
                       ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 font-bold text-[11px] shrink-0">🎥 Teams</a>` : ''}
                     </div>
-                    <div class="flex flex-wrap gap-1.5 pt-1 border-t border-emerald-100">
-                      <button onclick="downloadLessonIcs('${r.id}')" class="flex-1 min-w-[120px] py-1.5 px-2.5 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold text-[11px] hover:bg-slate-50">🍎 Apple / iOS (.ics)</button>
-                      <button onclick="openGoogleCalendarLesson('${r.id}')" class="flex-1 min-w-[120px] py-1.5 px-2.5 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px] hover:bg-emerald-50">🤖 Google / Android</button>
-                      <button onclick="openScheduleModal('${idsCsv}')" class="py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 font-bold text-[11px]">✏️ Ώρα</button>
+                    <div class="flex flex-wrap gap-1.5 pt-1 border-t ${isPend ? 'border-amber-100' : 'border-emerald-100'}">
+                      <button onclick="downloadSessionIcs('${r.id}', '${item.start_at}', ${durH}, '${escHtml(item.notes || '').replace(/'/g, '')}')" class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg bg-white border border-slate-300 text-slate-800 font-bold text-[11px] hover:bg-slate-50">🍎 .ics</button>
+                      <button onclick="openGoogleCalendarLesson('${r.id}', '${item.start_at}', ${durH}, '${escHtml(item.notes || '').replace(/'/g, '')}')" class="flex-1 min-w-[110px] py-1.5 px-2 rounded-lg bg-white border border-emerald-300 text-emerald-800 font-bold text-[11px] hover:bg-emerald-50">🤖 Google</button>
+                      <button onclick="openLessonPlanModal('${r.id}', ${r.group_id ? `'${r.group_id}'` : 'null'})" class="py-1.5 px-2.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold text-[11px] hover:bg-indigo-100">📅 Πλάνο</button>
+                      <button onclick="quickDeletePlanSession('${item.id}', '${r.id}', ${r.group_id ? `'${r.group_id}'` : 'null'})" title="Διαγραφή από το πλάνο" class="py-1.5 px-2 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px] hover:bg-rose-100">🗑️</button>
                     </div>
                   </div>`;
-              }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα για τις επόμενες 7 ημέρες.<br/>Όρισε ημερομηνία από τις «ℹ️ Πληροφορίες Μαθήματος» στα Ενεργά.</p>'}
+              }).join('') : '<p class="text-xs text-slate-400 py-6 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα.<br/>Πάτα «📅 Πλάνο» σε οποιοδήποτε μάθημα (Ενεργά ή Επιθυμίες) ή επίλεξέ το από πάνω.</p>'}
             </div>`;
 
           const pastHtml = `
@@ -3339,15 +3595,39 @@
             </div>`;
 
           container.innerHTML = `
-            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+            ${(() => {
+              const seenPickGrp = new Set();
+              const pickTargets = [];
+              myReqs.filter(r => r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ').forEach(r => {
+                if (r.group_id) {
+                  if (seenPickGrp.has(r.group_id)) return;
+                  seenPickGrp.add(r.group_id);
+                  const cnt = myReqs.filter(m => m.group_id === r.group_id && m.status === 'OK').length;
+                  pickTargets.push({ val: `${r.id}||${r.group_id}`, label: `👥 ${r.group_name || r.course_title_snapshot} (${cnt} άτ.)` });
+                } else {
+                  const tag = r.status === 'ΕΚΚΡΕΜΕΣ' ? '⏳ [Επιθυμία] ' : '';
+                  pickTargets.push({ val: `${r.id}||`, label: `${tag}${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot || ''}` });
+                }
+              });
+              return `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
               <div class="flex flex-wrap justify-between items-center gap-2">
                 <div>
-                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900">📅 Το Ημερολόγιό μου (±7 ημέρες)</h2>
-                  <p class="text-xs text-slate-500">Πρόσθεσε τα μαθήματά σου σε Apple ή Android Ημερολόγιο για αυτόματες ειδοποιήσεις 30' πριν.</p>
+                  <h2 class="text-base sm:text-lg font-extrabold text-slate-900">📅 Το Ημερολόγιό μου &amp; Πλάνο Μαθημάτων</h2>
+                  <p class="text-xs text-slate-500">Όρισε ολόκληρο το πλάνο μαθημάτων σου και εξήγαγέ το στο Apple ή Google Calendar με ειδοποιήσεις 30' πριν.</p>
                 </div>
                 <div>${notifBtnHtml}</div>
               </div>
-            </div>
+              ${pickTargets.length ? `
+                <div class="flex flex-wrap sm:flex-nowrap gap-2 pt-2 border-t border-slate-100">
+                  <select id="tsQuickPlanSelect" class="flex-1 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold bg-slate-50 outline-none focus:border-red-800">
+                    <option value="">— Επίλεξε μάθημα / τμήμα για ορισμό ή επεξεργασία πλάνου —</option>
+                    ${pickTargets.map(pt => `<option value="${escHtml(pt.val)}">${escHtml(pt.label)}</option>`).join('')}
+                  </select>
+                  <button type="button" onclick="openQuickPlanFromSchedule()" class="px-4 py-2 rounded-xl bg-red-800 hover:bg-red-700 text-white text-xs font-bold shadow-sm active:scale-95 transition shrink-0">📅 Ορισμός Πλάνου</button>
+                </div>` : ''}
+            </div>`;
+            })()}
             ${missedHtml}
             ${(() => {
               const seenMyStartGrp = new Set();
@@ -4642,20 +4922,8 @@
           // 2. Τι έγινε τις τελευταίες 7 ημέρες
           const pastLogs = logs.filter(l => l.lesson_date && l.lesson_date >= sevenDaysAgoStr);
 
-          // 3. Τι θα γίνει τις επόμενες 7 ημέρες (ομαδοποιημένα τμήματα)
-          const seenGrp = new Set();
-          const upcoming = [];
-          requests.filter(r => r.status === 'OK' && r.next_lesson_at).forEach(r => {
-            if (r.group_id) {
-              if (seenGrp.has(r.group_id)) return;
-              seenGrp.add(r.group_id);
-            }
-            const dt = new Date(r.next_lesson_at);
-            if (!isNaN(dt.getTime()) && dt >= new Date(now.getTime() - 2 * 60 * 60 * 1000) && dt <= sevenDaysAhead) {
-              upcoming.push(r);
-            }
-          });
-          upcoming.sort((a, b) => new Date(a.next_lesson_at) - new Date(b.next_lesson_at));
+          // 3. Τι θα γίνει τις επόμενες 7 ημέρες (από όλα τα πλάνα + legacy next_lesson_at)
+          const upcoming = getAllUpcomingSessionsForAdmin(sevenDaysAhead);
 
           const missedHtml = missed.length ? `
             <div class="bg-red-50 border border-red-200 rounded-2xl p-4 space-y-2 shadow-sm">
@@ -4677,15 +4945,18 @@
               <div class="flex justify-between items-center">
                 <h3 class="font-bold text-sm text-emerald-800">📅 Επόμενες 7 Ημέρες (${upcoming.length})</h3>
               </div>
-              ${upcoming.length ? upcoming.map(r => {
+              ${upcoming.length ? upcoming.map(item => {
+                const r = item.req;
                 const membersCount = r.group_id ? requests.filter(m => m.group_id === r.group_id && m.status === 'OK').length : 1;
+                const isPend = r.status === 'ΕΚΚΡΕΜΕΣ';
                 return `
-                  <div class="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3 space-y-1 text-xs">
-                    <div class="flex justify-between items-center">
-                      <span class="font-extrabold text-emerald-900">🕒 ${String(r.next_lesson_at).replace('T', ' • ')}</span>
-                      <span class="font-bold text-red-800">${r.tutors?.short_name || '-'}</span>
+                  <div class="${isPend ? 'bg-amber-50/50 border-amber-200' : 'bg-emerald-50/40 border-emerald-100'} border rounded-xl p-3 space-y-1 text-xs">
+                    <div class="flex justify-between items-center gap-2">
+                      <span class="font-extrabold ${isPend ? 'text-amber-900' : 'text-emerald-900'}">🕒 ${String(item.start_at).replace('T', ' • ')} (${Number(item.duration_hours || 2)}ώ)${isPend ? ' • ⏳ Επιθυμία' : ''}</span>
+                      <span class="font-bold text-red-800 shrink-0">${r.tutors?.short_name || '-'}</span>
                     </div>
                     <p class="font-bold text-slate-900">${r.group_id ? `👥 ${r.group_name || r.course_title_snapshot} (${membersCount} άτ.)` : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`}</p>
+                    ${item.notes ? `<p class="text-[11px] text-slate-500">📝 ${escHtml(item.notes)}</p>` : ''}
                     ${r.teams_link ? `<a href="${r.teams_link}" target="_blank" class="text-[11px] font-bold text-blue-700 underline inline-block">🎥 Άνοιγμα Teams Link</a>` : ''}
                   </div>`;
               }).join('') : '<p class="text-xs text-slate-400 py-4 text-center">Δεν υπάρχουν προγραμματισμένα μαθήματα για τις επόμενες 7 ημέρες.</p>'}
@@ -5579,9 +5850,12 @@ ${sig}`;
       document.getElementById('mCancelChargeStudent').checked = true;
       document.getElementById('mCancelChargeWrap').classList.add('hidden');
 
-      // Υποχρεωτικό Επόμενο Μάθημα (καθαρίζεται ώστε να το δηλώσει ρητά)
+      // Εντοπισμός επόμενου μαθήματος από το πλάνο (θα ζητηθεί επιβεβαίωση στην αποθήκευση)
+      hoursModalNextManual = false;
+      hoursModalDetectedPlanSession = null;
       document.getElementById('mNextLessonAt').value = '';
       document.getElementById('mNextNotSet').checked = false;
+      refreshHoursModalPlanHint();
 
       const pkgBanner = document.getElementById('modalPackageInfo');
       if (Number(r.package_hours || 0) > 0) {
@@ -5668,6 +5942,20 @@ ${sig}`;
         return;
       }
 
+      // Άνοιγμα modal επιβεβαίωσης επόμενου μαθήματος (ώστε να επιβεβαιώσει ή να το αλλάξει άμεσα)
+      if (nextLessonAt) {
+        openConfirmNextLessonModal(primaryReq, activeHoursGroupId, nextLessonAt, hours);
+        return;
+      }
+      await finalizeSaveHours(null, hours, false);
+    }
+
+    async function finalizeSaveHours(confirmedNextAt, confirmedNextDur, nextWasChangedInModal = false) {
+      const reqId = document.getElementById('mRequestId').value;
+      const primaryReq = requests.find(x => x.id === reqId);
+      if (!primaryReq) return;
+
+      const hours = Number(document.getElementById('mHours').value);
       const numStudents = Number(document.getElementById('mStudentsCount').value || 1);
       const isPromo = (isAdminUser && appMode === 'admin') ? document.getElementById('mPromo').checked : false;
       const lessonDate = document.getElementById('mDate').value;
@@ -5722,11 +6010,21 @@ ${sig}`;
       const { error } = await db.from('lesson_logs').insert(payloads);
       if (error) { alert('Σφάλμα: ' + error.message); return; }
 
+      // Ενημέρωση πλάνου: σήμανση του σημερινού μαθήματος ως DONE & ενημέρωση/προσθήκη του επόμενου
+      await reconcileLessonPlanAfterLoggingHours(
+        primaryReq,
+        activeHoursGroupId,
+        lessonDate,
+        confirmedNextAt,
+        confirmedNextDur || hours || 2,
+        nextWasChangedInModal
+      );
+
       // Ενημέρωση Επόμενου Μαθήματος & επαναφορά στα Ενεργά (OK) αν ήταν Ολοκληρωμένο
       const targetIds = targets.map(t => t.id);
       const hadCompleted = targets.some(t => t.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ');
       const reqUpdatePayload = {
-        next_lesson_at: nextNotSet ? null : nextLessonAt
+        next_lesson_at: confirmedNextAt || null
       };
       if (hadCompleted) {
         reqUpdatePayload.status = 'OK';
@@ -5747,10 +6045,13 @@ ${sig}`;
         hours,
         contentTxt,
         attachNoteTxt,
-        nextLessonAt: nextNotSet ? null : nextLessonAt
+        nextLessonAt: confirmedNextAt || null,
+        nextLessonDur: confirmedNextDur || hours || 2
       };
 
       activeHoursGroupId = null;
+      hoursModalDetectedPlanSession = null;
+      closeModal('confirmNextLessonModal');
       closeModal('hoursModal');
       showToast(payloads.length > 1 ? `Οι ώρες καταχωρήθηκαν και στους ${payloads.length} φοιτητές του τμήματος!` : 'Οι ώρες καταχωρήθηκαν!');
       await loadAllData();
@@ -5802,7 +6103,7 @@ ${sig}`;
     }
 
     function openPostLessonEmailModal(ctx) {
-      const { targets, primaryReq, lessonDate, hours, contentTxt, attachNoteTxt, nextLessonAt } = ctx;
+      const { targets, primaryReq, lessonDate, hours, contentTxt, attachNoteTxt, nextLessonAt, nextLessonDur } = ctx;
       const toEmails = Array.from(new Set(targets.map(r => r.students?.email).filter(Boolean))).join(',');
       const courseTitle = (primaryReq.course_title_snapshot || 'Μάθημα').trim();
 
@@ -5812,7 +6113,7 @@ ${sig}`;
         nextEntries.push({
           dt: nextLessonAt,
           course: courseTitle,
-          dur: hours || 2
+          dur: nextLessonDur || hours || 2
         });
       }
       if (targets.length === 1 && primaryReq.student_id) {
@@ -6072,8 +6373,26 @@ Please consider the environment before printing this email.`;
       document.getElementById('slPrimaryReqId').value = r.id;
       document.getElementById('slSubtitle').textContent = `${r.students?.last_name} ${r.students?.first_name} — ${r.course_title_snapshot}`;
       const todayStr = new Date().toISOString().split('T')[0];
-      document.getElementById('slStartDate').value = todayStr;
-      document.getElementById('slStartTime').value = '18:00–20:00';
+      const existingPendPlan = getUpcomingPlannedSessionsForTarget(r.id, null);
+      if (existingPendPlan.length) {
+        const firstPs = existingPendPlan[0];
+        const [pDate, pTimeRaw] = String(firstPs.start_at || '').split('T');
+        document.getElementById('slStartDate').value = pDate || todayStr;
+        if (pTimeRaw) {
+          const dt0 = new Date(firstPs.start_at);
+          const durH = Number(firstPs.duration_hours || 2);
+          const dt1 = new Date(dt0.getTime() + durH * 60 * 60 * 1000);
+          const endStr = !isNaN(dt1.getTime())
+            ? `${String(dt1.getHours()).padStart(2, '0')}:${String(dt1.getMinutes()).padStart(2, '0')}`
+            : '';
+          document.getElementById('slStartTime').value = endStr ? `${pTimeRaw.slice(0, 5)}–${endStr}` : pTimeRaw.slice(0, 5);
+        } else {
+          document.getElementById('slStartTime').value = '18:00–20:00';
+        }
+      } else {
+        document.getElementById('slStartDate').value = todayStr;
+        document.getElementById('slStartTime').value = '18:00–20:00';
+      }
       document.getElementById('slExpectedHours').value = Number(r.package_hours || 0) > 0 ? r.package_hours : 10;
       document.getElementById('slTeamsLink').value = r.teams_link || '';
       document.getElementById('slGroupName').value = `${r.course_title_snapshot || 'ΤΜΗΜΑ'} (ΤΜΗΜΑ)`;
@@ -6362,6 +6681,9 @@ Please consider the environment before printing this email.`;
           singleUpdate.student_hourly_rate = fallbackRate;
         }
         ({ error: err } = await db.from('requests').update(singleUpdate).eq('id', primaryId));
+        if (!err && nextLessonAt) {
+          await ensureInitialPlanSession(primaryId, null, nextLessonAt, 2);
+        }
       } else if (startLessonMode === 'new_group') {
         const checkedIds = Array.from(document.querySelectorAll('.sl-group-chk:checked')).map(x => x.value);
         if (checkedIds.length < 2) {
@@ -6379,19 +6701,28 @@ Please consider the environment before printing this email.`;
         const pkgPrice = Number(pkgOpt.getAttribute('data-price') || 25);
         const isPkg = pkgHours > 1;
 
-        ({ error: err } = await db.from('requests').update({
-          status: 'OK',
-          start_date: startDate,
-          group_id: gId,
-          group_name: gName,
-          lesson_type: pkgName,
-          package_hours: isPkg ? pkgHours : 0,
-          upfront_charge: isPkg ? pkgPrice : 0,
-          student_hourly_rate: isPkg ? 0 : pkgPrice,
-          expected_hours: expectedHours,
-          next_lesson_at: nextLessonAt,
-          teams_link: teamsLink
-        }).in('id', checkedIds));
+        for (const cid of checkedIds) {
+          const memberReq = requests.find(x => x.id === cid);
+          const memberDisc = Math.min(100, Math.max(0, Number(memberReq?.special_discount || 0)));
+          const memberUpfront = isPkg ? Math.max(0, +(pkgPrice * (1 - memberDisc / 100)).toFixed(2)) : 0;
+          const { error: mErr } = await db.from('requests').update({
+            status: 'OK',
+            start_date: startDate,
+            group_id: gId,
+            group_name: gName,
+            lesson_type: pkgName,
+            package_hours: isPkg ? pkgHours : 0,
+            upfront_charge: memberUpfront,
+            student_hourly_rate: isPkg ? 0 : pkgPrice,
+            expected_hours: expectedHours,
+            next_lesson_at: nextLessonAt,
+            teams_link: teamsLink
+          }).eq('id', cid);
+          if (mErr) { err = mErr; break; }
+        }
+        if (!err) {
+          await migratePendingPlansToGroup(checkedIds, gId, primaryId, nextLessonAt);
+        }
       } else if (startLessonMode === 'existing_group') {
         const selKey = document.getElementById('slExistingGroupSelect').value;
         if (!selKey) {
@@ -6522,6 +6853,11 @@ Please consider the environment before printing this email.`;
       }).in('id', ids);
 
       if (error) { alert('Σφάλμα: ' + error.message); return; }
+      const scNextVal = document.getElementById('scNextLessonAt').value || null;
+      const scRef = requests.find(x => x.id === ids[0]);
+      if (scNextVal && scRef) {
+        await ensureInitialPlanSession(scRef.id, scRef.group_id || null, scNextVal, 2);
+      }
       closeModal('scheduleModal');
       showToast('Το πρόγραμμα ενημερώθηκε!');
       await loadAllData();
@@ -6870,8 +7206,10 @@ Please consider the environment before printing this email.`;
       const isEdit = Boolean(document.getElementById('nrEditId')?.value);
       const workBlk = document.getElementById('nrWorkPricingBlock');
       const stdBlk = document.getElementById('nrPricingBlock');
+      const discWrap = document.getElementById('nrDiscountWrap');
       if (workBlk) workBlk.classList.toggle('hidden', !isWork);
       if (stdBlk) stdBlk.classList.toggle('hidden', isWork || !isEdit);
+      if (discWrap) discWrap.classList.toggle('hidden', isWork);
     }
 
     function syncWorkPricing(source) {
@@ -6926,6 +7264,7 @@ Please consider the environment before printing this email.`;
       document.getElementById('nrIsUnistudents').checked = false;
       document.getElementById('nrTutorSuggestion').classList.add('hidden');
       document.getElementById('nrPricingBlock').classList.add('hidden');
+      if (document.getElementById('nrDiscountWrap')) document.getElementById('nrDiscountWrap').classList.remove('hidden');
       if (document.getElementById('nrWorkPricingBlock')) document.getElementById('nrWorkPricingBlock').classList.add('hidden');
       if (document.getElementById('nrWorkStudentCharge')) document.getElementById('nrWorkStudentCharge').value = 0;
       if (document.getElementById('nrWorkTutorEarning')) document.getElementById('nrWorkTutorEarning').value = 0;
@@ -7182,6 +7521,7 @@ Please consider the environment before printing this email.`;
     function addExtraCourseRow() {
       const list = document.getElementById('nrExtraCoursesList');
       const activeTutors = tutors.filter(t => t.is_active !== false);
+      const defaultDisc = Math.min(100, Math.max(0, Number(document.getElementById('nrDiscountInput')?.value || 0)));
       const rowId = 'ec_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
       const div = document.createElement('div');
       div.id = rowId;
@@ -7209,7 +7549,13 @@ Please consider the environment before printing this email.`;
             <option value="ΙΔΙΑΙΤΕΡΟ Ή ΤΜΗΜΑ">Ιδιαίτερο ή Τμήμα</option>
           </select>
         </div>
-        <input type="text" class="ec-comments w-full border rounded-lg p-2 text-xs bg-white" placeholder="Σχόλια για το μάθημα..." />
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+          <input type="text" class="ec-comments sm:col-span-2 w-full border rounded-lg p-2 text-xs bg-white" placeholder="Σχόλια για το μάθημα..." />
+          <div class="flex items-center gap-1 bg-rose-50/60 border border-rose-200 rounded-lg px-2 py-1">
+            <span class="text-[10px] font-bold text-rose-900 whitespace-nowrap">Έκπτ.%</span>
+            <input type="number" step="1" min="0" max="100" value="${defaultDisc}" class="ec-discount w-full border border-rose-200 rounded px-1.5 py-0.5 text-xs font-bold text-rose-700 text-right bg-white" />
+          </div>
+        </div>
       `;
       list.appendChild(div);
       filterExtraRowCourses(rowId);
@@ -7375,12 +7721,17 @@ Please consider the environment before printing this email.`;
           const tTutor = el.querySelector('.ec-tutor')?.value || null;
           const tProg = el.querySelector('.ec-prog')?.value || 'ΙΔΙΑΙΤΕΡΟ';
           const tComm = el.querySelector('.ec-comments')?.value.trim() || null;
+          const tDiscEl = el.querySelector('.ec-discount');
+          const tDisc = tDiscEl && tDiscEl.value !== ''
+            ? Math.min(100, Math.max(0, Number(tDiscEl.value || 0)))
+            : specialDiscount;
           rowsToInsert.push({
             ...payload,
             course_title_snapshot: tTitle,
             tutor_id: tTutor,
             alt_tutor_name: null,
             desired_program: tProg,
+            special_discount: tProg === 'ΕΡΓΑΣΙΑ' ? 0 : tDisc,
             student_comments: tComm
           });
         });
@@ -8511,17 +8862,96 @@ info@proosistem.gr | www.proosistem.gr`;
         }));
       };
 
+      const doughnutPercentPlugin = {
+        id: 'doughnutPercentLabels',
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          const ds = chart.data.datasets[0];
+          if (!ds || !Array.isArray(ds.data)) return;
+          const meta = chart.getDatasetMeta(0);
+          if (!meta || !meta.data || !meta.data.length) return;
+
+          const visibleTotal = ds.data.reduce((sum, v, idx) =>
+            chart.getDataVisibility(idx) ? sum + Number(v || 0) : sum, 0
+          );
+          if (visibleTotal <= 0) return;
+
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+
+          // Κεντρικό σύνολο μέσα στον δακτύλιο της πίτας
+          const firstArc = meta.data.find((a, idx) => chart.getDataVisibility(idx) && Number(ds.data[idx] || 0) > 0);
+          if (firstArc && firstArc.innerRadius >= 28) {
+            ctx.fillStyle = '#64748b';
+            ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+            ctx.fillText('Σύνολο', firstArc.x, firstArc.y - 8);
+            ctx.fillStyle = '#0f172a';
+            ctx.font = '800 16px system-ui, -apple-system, sans-serif';
+            ctx.fillText(String(visibleTotal), firstArc.x, firstArc.y + 8);
+          }
+
+          // Ποσοστά απευθείας πάνω σε κάθε φέτα
+          meta.data.forEach((arc, idx) => {
+            if (!chart.getDataVisibility(idx)) return;
+            const val = Number(ds.data[idx] || 0);
+            if (val <= 0) return;
+            const angle = Math.abs(arc.endAngle - arc.startAngle);
+            if (angle < 0.20) return; // Πολύ λεπτή φέτα (< ~3.2%) — φαίνεται καθαρά στο legend
+            const midAngle = (arc.startAngle + arc.endAngle) / 2;
+            const midRadius = (arc.innerRadius + arc.outerRadius) / 2;
+            const x = arc.x + Math.cos(midAngle) * midRadius;
+            const y = arc.y + Math.sin(midAngle) * midRadius;
+            const pctText = `${((val / visibleTotal) * 100).toFixed(1)}%`;
+
+            ctx.font = `800 ${angle < 0.35 ? 10 : 11}px system-ui, -apple-system, sans-serif`;
+            ctx.lineJoin = 'round';
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+            ctx.strokeText(pctText, x, y);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(pctText, x, y);
+          });
+
+          ctx.restore();
+        }
+      };
+
       const mkDoughnut = (canvasId, labels, values, colors) => {
         const el = document.getElementById(canvasId);
         if (!el) return;
+        const totalSum = values.reduce((s, v) => s + Number(v || 0), 0);
+        const legendLabels = labels.map((lbl, i) => {
+          const val = Number(values[i] || 0);
+          const pct = totalSum > 0 ? ((val / totalSum) * 100).toFixed(1) : '0.0';
+          return `${lbl}: ${val} (${pct}%)`;
+        });
         window._kpiCharts.push(new Chart(el, {
           type: 'doughnut',
-          data: { labels, datasets: [{ data: values, backgroundColor: colors }] },
+          data: {
+            labels: legendLabels,
+            datasets: [{ data: values, backgroundColor: colors, borderColor: '#ffffff', borderWidth: 1.5 }]
+          },
           options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { position: 'right', labels: { font: { size: 11 } } } }
-          }
+            plugins: {
+              legend: { position: 'right', labels: { font: { size: 11 }, boxWidth: 12, padding: 10 } },
+              tooltip: {
+                callbacks: {
+                  label: (ctx) => {
+                    const dsData = ctx.dataset.data || [];
+                    const visTotal = dsData.reduce((s, v, idx) => ctx.chart.getDataVisibility(idx) ? s + Number(v || 0) : s, 0);
+                    const val = Number(ctx.parsed || 0);
+                    const pct = visTotal > 0 ? ((val / visTotal) * 100).toFixed(1) : '0.0';
+                    const rawName = labels[ctx.dataIndex] || ctx.label || '';
+                    return ` ${rawName}: ${val} (${pct}%)`;
+                  }
+                }
+              }
+            }
+          },
+          plugins: [doughnutPercentPlugin]
         }));
       };
 
@@ -8597,23 +9027,26 @@ info@proosistem.gr | www.proosistem.gr`;
         .replace(/\r?\n/g, '\\n');
     }
 
-    function buildLessonCalendarMeta(reqId) {
+    function buildLessonCalendarMeta(reqId, customStartAt = null, customDurationHours = 2, customNotes = '') {
       const r = requests.find(x => x.id === reqId);
-      if (!r || !r.next_lesson_at) return null;
-      const startDt = new Date(r.next_lesson_at);
+      const startStr = customStartAt || r?.next_lesson_at;
+      if (!r || !startStr) return null;
+      const startDt = new Date(startStr);
       if (isNaN(startDt.getTime())) return null;
-      const endDt = new Date(startDt.getTime() + 2 * 60 * 60 * 1000);
+      const durMs = Math.max(0.5, Number(customDurationHours || 2)) * 60 * 60 * 1000;
+      const endDt = new Date(startDt.getTime() + durMs);
 
       const members = r.group_id
         ? requests.filter(m => m.group_id === r.group_id && m.status === 'OK')
         : [r];
       const names = members.map(m => `${m.students?.last_name || ''} ${m.students?.first_name || ''}`.trim()).filter(Boolean).join(', ');
       const title = r.group_id
-        ? `ΠΡΟΩΣΗ: ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
-        : `ΠΡΟΩΣΗ: ${names} — ${r.course_title_snapshot || 'Μάθημα'}`;
+        ? `Πρόωση: ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
+        : `Πρόωση: ${names} — ${r.course_title_snapshot || 'Μάθημα'}`;
       const descParts = [
         `Μάθημα: ${r.course_title_snapshot || ''}`,
         `Φοιτητής/ές: ${names}`,
+        customNotes ? `Σημείωση: ${customNotes}` : '',
         r.teams_link ? `Teams Link: ${r.teams_link}` : ''
       ].filter(Boolean);
 
@@ -8669,37 +9102,73 @@ info@proosistem.gr | www.proosistem.gr`;
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function downloadLessonIcs(reqId) {
-      const meta = buildLessonCalendarMeta(reqId);
+    function downloadSessionIcs(reqId, startAt, durationHours = 2, notes = '') {
+      const meta = buildLessonCalendarMeta(reqId, startAt, durationHours, notes);
       if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
       triggerIcsDownload([meta], `PROOSI_Mathima_${formatIcsLocalDate(meta.startDt).slice(0, 8)}.ics`);
       showToast('Κατέβηκε το αρχείο ημερολογίου (.ics) με ειδοποίηση 30 λεπτά πριν!');
     }
 
-    function downloadAllUpcomingIcs() {
+    function downloadLessonIcs(reqId) {
+      const r = requests.find(x => x.id === reqId);
+      const up = r ? getUpcomingPlannedSessionsForTarget(r.id, r.group_id || null) : [];
+      const meta = up.length
+        ? buildLessonCalendarMeta(reqId, up[0].start_at, up[0].duration_hours, up[0].notes || '')
+        : buildLessonCalendarMeta(reqId);
+      if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
+      triggerIcsDownload([meta], `PROOSI_Mathima_${formatIcsLocalDate(meta.startDt).slice(0, 8)}.ics`);
+      showToast('Κατέβηκε το αρχείο ημερολογίου (.ics) με ειδοποίηση 30 λεπτά πριν!');
+    }
+
+    function downloadCoursePlanIcsFor(reqId, groupId = null) {
+      const up = getUpcomingPlannedSessionsForTarget(reqId, groupId);
+      if (!up.length) {
+        alert('Δεν υπάρχουν προγραμματισμένα μαθήματα στο πλάνο για εξαγωγή.');
+        return;
+      }
+      const metas = up
+        .map(s => buildLessonCalendarMeta(reqId, s.start_at, s.duration_hours, s.notes || ''))
+        .filter(Boolean);
+      if (!metas.length) return;
+      const today = new Date().toISOString().slice(0, 10);
+      triggerIcsDownload(metas, `PROOSI_Plano_Mathimatos_${today}.ics`);
+      showToast(`Εξήχθησαν ${metas.length} μαθήματα (.ics) — άνοιξε το αρχείο για εισαγωγή στο Calendar!`);
+    }
+
+    function downloadAllUpcomingIcs(range = 'ALL') {
       const now = new Date();
-      const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
       const sevenDaysAhead = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-      const seenGrp = new Set();
-      const metas = [];
-      requests.filter(r => r.tutor_id === currentTutorId && r.status === 'OK' && r.next_lesson_at).forEach(r => {
-        if (r.group_id) {
-          if (seenGrp.has(r.group_id)) return;
-          seenGrp.add(r.group_id);
-        }
-        const dt = new Date(r.next_lesson_at);
-        if (!isNaN(dt.getTime()) && dt >= twoHoursAgo && dt <= sevenDaysAhead) {
-          const m = buildLessonCalendarMeta(r.id);
-          if (m) metas.push(m);
-        }
-      });
-      if (!metas.length) { alert('Δεν υπάρχουν προγραμματισμένα μαθήματα για τις επόμενες 7 ημέρες.'); return; }
-      triggerIcsDownload(metas, `PROOSI_Evdomada_${new Date().toISOString().slice(0, 10)}.ics`);
+      let items = getAllUpcomingSessionsForTutor(currentTutorId);
+      if (range === 'WEEK') {
+        items = items.filter(it => {
+          const dt = new Date(it.start_at);
+          return !isNaN(dt.getTime()) && dt <= sevenDaysAhead;
+        });
+      }
+      const metas = items
+        .map(it => buildLessonCalendarMeta(it.req.id, it.start_at, it.duration_hours, it.notes || ''))
+        .filter(Boolean);
+      if (!metas.length) { alert('Δεν υπάρχουν προγραμματισμένα μαθήματα για εξαγωγή.'); return; }
+      const today = new Date().toISOString().slice(0, 10);
+      const fname = range === 'WEEK' ? `PROOSI_Evdomada_${today}.ics` : `PROOSI_Plano_${today}.ics`;
+      triggerIcsDownload(metas, fname);
       showToast(`Εξήχθησαν ${metas.length} μαθήματα (.ics) με ειδοποίηση 30' πριν!`);
     }
 
-    function openGoogleCalendarLesson(reqId) {
-      const meta = buildLessonCalendarMeta(reqId);
+    function openGoogleCalendarLesson(reqId, customStartAt = null, customDurationHours = 2, customNotes = '') {
+      let startAt = customStartAt;
+      let dur = customDurationHours;
+      let notes = customNotes;
+      if (!startAt) {
+        const r = requests.find(x => x.id === reqId);
+        const up = r ? getUpcomingPlannedSessionsForTarget(r.id, r.group_id || null) : [];
+        if (up.length) {
+          startAt = up[0].start_at;
+          dur = up[0].duration_hours;
+          notes = up[0].notes || '';
+        }
+      }
+      const meta = buildLessonCalendarMeta(reqId, startAt, dur, notes);
       if (!meta) { alert('Δεν έχει οριστεί ημερομηνία & ώρα για αυτό το μάθημα.'); return; }
       const datesParam = `${formatIcsLocalDate(meta.startDt)}/${formatIcsLocalDate(meta.endDt)}`;
       const gUrl = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(meta.title)}&dates=${encodeURIComponent(datesParam)}&details=${encodeURIComponent(meta.description)}&location=${encodeURIComponent(meta.location)}&ctz=Europe/Athens`;
@@ -8732,21 +9201,18 @@ info@proosistem.gr | www.proosistem.gr`;
       try { notified = JSON.parse(localStorage.getItem('proosi_notified_lessons') || '[]'); } catch { notified = []; }
       const seenGrp = new Set();
 
-      requests.filter(r => r.tutor_id === currentTutorId && r.status === 'OK' && r.next_lesson_at).forEach(r => {
-        if (r.group_id) {
-          if (seenGrp.has(r.group_id)) return;
-          seenGrp.add(r.group_id);
-        }
-        const dt = new Date(r.next_lesson_at);
+      getAllUpcomingSessionsForTutor(currentTutorId).forEach(item => {
+        const r = item.req;
+        const dt = new Date(item.start_at);
         if (isNaN(dt.getTime()) || dt < now || dt > in35Min) return;
-        const key = `${r.group_id || r.id}_${r.next_lesson_at}`;
+        const key = `${r.group_id || r.id}_${item.start_at}`;
         if (notified.includes(key)) return;
 
         const minsLeft = Math.max(1, Math.round((dt - now) / 60000));
         const label = r.group_id
           ? `Τμήμα: ${r.group_name || r.course_title_snapshot}`
           : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot}`;
-        const body = `Ξεκινάει σε ${minsLeft} λεπτά (${String(r.next_lesson_at).split('T')[1]?.slice(0, 5) || ''})`;
+        const body = `Ξεκινάει σε ${minsLeft} λεπτά (${String(item.start_at).split('T')[1]?.slice(0, 5) || ''})`;
 
         try {
           if (navigator.serviceWorker && navigator.serviceWorker.ready) {
@@ -13542,6 +14008,763 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
       XLSX.writeFile(wb, fileName);
       showToast(`Κατέβηκε: ${fileName} (${rows.length} αιτήματα)`);
     }
+
+    // ================= ΠΛΑΝΟ ΜΑΘΗΜΑΤΩΝ & ΕΠΙΒΕΒΑΙΩΣΗ ΕΠΟΜΕΝΟΥ ΜΑΘΗΜΑΤΟΣ =================
+    const LESSON_PLAN_SQL = `CREATE TABLE IF NOT EXISTS public.lesson_plan_sessions (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tutor_id uuid REFERENCES public.tutors(id) ON DELETE SET NULL,
+  request_id uuid REFERENCES public.requests(id) ON DELETE CASCADE,
+  group_id text,
+  start_at text NOT NULL,
+  duration_hours numeric NOT NULL DEFAULT 2,
+  notes text,
+  status text NOT NULL DEFAULT 'PLANNED',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.lesson_plan_sessions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Allow authenticated full access to lesson_plan_sessions" ON public.lesson_plan_sessions;
+CREATE POLICY "Allow authenticated full access to lesson_plan_sessions"
+  ON public.lesson_plan_sessions
+  FOR ALL
+  TO authenticated
+  USING (true)
+  WITH CHECK (true);`;
+
+    let lpModalCtx = { reqId: null, groupId: null, editingId: null, addMode: 'single', recDays: [1, 3] };
+    let hoursModalNextManual = false;
+    let hoursModalDetectedPlanSession = null;
+    let cnlModalState = { reqId: null, groupId: null, startAt: null, durationHours: 2, sessionId: null, fromPlan: false };
+
+    function getLocalFallbackLessonPlan() {
+      try {
+        const arr = JSON.parse(localStorage.getItem('proosi_lesson_plan_fallback') || '[]');
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveLocalFallbackLessonPlan(list) {
+      try {
+        localStorage.setItem('proosi_lesson_plan_fallback', JSON.stringify(list));
+      } catch {}
+    }
+
+    async function loadLessonPlanSessions() {
+      try {
+        const { data, error } = await db
+          .from('lesson_plan_sessions')
+          .select('*')
+          .order('start_at', { ascending: true });
+        if (error) {
+          lessonPlanUsingFallback = true;
+          lessonPlanSessions = getLocalFallbackLessonPlan();
+        } else {
+          lessonPlanUsingFallback = false;
+          lessonPlanSessions = data || [];
+        }
+      } catch (e) {
+        lessonPlanUsingFallback = true;
+        lessonPlanSessions = getLocalFallbackLessonPlan();
+      }
+    }
+
+    function getTargetMemberReqIds(reqId, groupId) {
+      if (groupId) {
+        const ids = requests.filter(x => x.group_id === groupId).map(x => x.id);
+        return ids.length ? ids : (reqId ? [reqId] : []);
+      }
+      return reqId ? [reqId] : [];
+    }
+
+    function getSessionsForTarget(reqId, groupId = null) {
+      const memberIds = new Set(getTargetMemberReqIds(reqId, groupId));
+      return lessonPlanSessions
+        .filter(s => {
+          if (groupId) {
+            return s.group_id === groupId || (!s.group_id && memberIds.has(s.request_id));
+          }
+          return s.request_id === reqId && !s.group_id;
+        })
+        .sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+    }
+
+    function getUpcomingPlannedSessionsForTarget(reqId, groupId = null, includeLegacyFallback = true) {
+      const now = new Date();
+      const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000);
+      const all = getSessionsForTarget(reqId, groupId);
+      const planned = all.filter(s => {
+        if (s.status === 'DONE') return false;
+        const dt = new Date(s.start_at);
+        return !isNaN(dt.getTime()) && dt >= twoHoursAgo;
+      });
+      if (planned.length > 0) return planned;
+
+      // Fallback σε legacy requests.next_lesson_at αν δεν υπάρχει εγγραφή στο lesson_plan_sessions
+      if (includeLegacyFallback && all.length === 0) {
+        const r = requests.find(x => x.id === reqId) || (groupId ? requests.find(x => x.group_id === groupId) : null);
+        if (r && r.next_lesson_at) {
+          const dt = new Date(r.next_lesson_at);
+          if (!isNaN(dt.getTime()) && dt >= twoHoursAgo) {
+            return [{
+              id: `__LEGACY__${r.id}`,
+              tutor_id: r.tutor_id,
+              request_id: r.id,
+              group_id: r.group_id || null,
+              start_at: r.next_lesson_at,
+              duration_hours: 2,
+              notes: '',
+              status: 'PLANNED',
+              isLegacy: true
+            }];
+          }
+        }
+      }
+      return [];
+    }
+
+    function getAllUpcomingSessionsForTutor(tutorId) {
+      const myReqs = requests.filter(r => r.tutor_id === tutorId && (r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ'));
+      const seenGrp = new Set();
+      const results = [];
+      myReqs.forEach(r => {
+        if (r.group_id) {
+          if (seenGrp.has(r.group_id)) return;
+          seenGrp.add(r.group_id);
+        }
+        const sessions = getUpcomingPlannedSessionsForTarget(r.id, r.group_id || null, true);
+        sessions.forEach(s => {
+          results.push({ ...s, req: r });
+        });
+      });
+      results.sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+      return results;
+    }
+
+    function getAllUpcomingSessionsForAdmin(untilDate) {
+      const activeOrPending = requests.filter(r => r.status === 'OK' || r.status === 'ΕΚΚΡΕΜΕΣ');
+      const seenGrp = new Set();
+      const results = [];
+      activeOrPending.forEach(r => {
+        if (r.group_id) {
+          if (seenGrp.has(r.group_id)) return;
+          seenGrp.add(r.group_id);
+        }
+        const sessions = getUpcomingPlannedSessionsForTarget(r.id, r.group_id || null, true);
+        sessions.forEach(s => {
+          const dt = new Date(s.start_at);
+          if (!isNaN(dt.getTime()) && (!untilDate || dt <= untilDate)) {
+            results.push({ ...s, req: r });
+          }
+        });
+      });
+      results.sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+      return results;
+    }
+
+    function formatShortPlanChip(session) {
+      if (!session || !session.start_at) return '';
+      const [dPart, tPart] = String(session.start_at).split('T');
+      const dm = formatGrDayMonth(dPart) || dPart;
+      const hm = tPart ? tPart.slice(0, 5) : '';
+      return hm ? `${dm} • ${hm}` : dm;
+    }
+
+    async function insertPlanSessionRecords(rows) {
+      if (!rows || !rows.length) return [];
+      if (lessonPlanUsingFallback) {
+        const created = rows.map(row => ({
+          id: generateUuidFallback(),
+          created_at: new Date().toISOString(),
+          ...row
+        }));
+        lessonPlanSessions = [...lessonPlanSessions, ...created].sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+        saveLocalFallbackLessonPlan(lessonPlanSessions);
+        return created;
+      }
+      const { data, error } = await db.from('lesson_plan_sessions').insert(rows).select();
+      if (error) {
+        lessonPlanUsingFallback = true;
+        const created = rows.map(row => ({
+          id: generateUuidFallback(),
+          created_at: new Date().toISOString(),
+          ...row
+        }));
+        lessonPlanSessions = [...lessonPlanSessions, ...created].sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+        saveLocalFallbackLessonPlan(lessonPlanSessions);
+        return created;
+      }
+      lessonPlanSessions = [...lessonPlanSessions, ...(data || [])].sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+      return data || [];
+    }
+
+    async function updatePlanSessionRecord(sessionId, patch) {
+      if (!sessionId || String(sessionId).startsWith('__LEGACY__')) return;
+      if (lessonPlanUsingFallback) {
+        lessonPlanSessions = lessonPlanSessions.map(s => s.id === sessionId ? { ...s, ...patch } : s)
+          .sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+        saveLocalFallbackLessonPlan(lessonPlanSessions);
+        return;
+      }
+      const { error } = await db.from('lesson_plan_sessions').update(patch).eq('id', sessionId);
+      if (error) { alert('Σφάλμα ενημέρωσης πλάνου: ' + error.message); return; }
+      lessonPlanSessions = lessonPlanSessions.map(s => s.id === sessionId ? { ...s, ...patch } : s)
+        .sort((a, b) => String(a.start_at || '').localeCompare(String(b.start_at || '')));
+    }
+
+    async function deletePlanSessionRecord(sessionId) {
+      if (!sessionId || String(sessionId).startsWith('__LEGACY__')) return;
+      if (lessonPlanUsingFallback) {
+        lessonPlanSessions = lessonPlanSessions.filter(s => s.id !== sessionId);
+        saveLocalFallbackLessonPlan(lessonPlanSessions);
+        return;
+      }
+      const { error } = await db.from('lesson_plan_sessions').delete().eq('id', sessionId);
+      if (error) { alert('Σφάλμα διαγραφής από το πλάνο: ' + error.message); return; }
+      lessonPlanSessions = lessonPlanSessions.filter(s => s.id !== sessionId);
+    }
+
+    async function syncNextLessonFromPlan(reqId, groupId = null) {
+      const targetIds = getTargetMemberReqIds(reqId, groupId);
+      if (!targetIds.length) return null;
+      const upcoming = getUpcomingPlannedSessionsForTarget(reqId, groupId, false);
+      let nextVal = upcoming.length ? upcoming[0].start_at : null;
+      if (!nextVal) {
+        const anyPlanned = getSessionsForTarget(reqId, groupId).filter(s => s.status !== 'DONE');
+        if (anyPlanned.length) nextVal = anyPlanned[0].start_at;
+      }
+      await db.from('requests').update({ next_lesson_at: nextVal }).in('id', targetIds);
+      requests.forEach(r => {
+        if (targetIds.includes(r.id)) r.next_lesson_at = nextVal;
+      });
+      return nextVal;
+    }
+
+    async function ensureInitialPlanSession(reqId, groupId, startAt, durationHours = 2) {
+      if (!startAt) return;
+      const existing = getSessionsForTarget(reqId, groupId);
+      const alreadySame = existing.some(s => String(s.start_at || '').slice(0, 16) === String(startAt).slice(0, 16));
+      if (alreadySame) return;
+      const r = requests.find(x => x.id === reqId);
+      await insertPlanSessionRecords([{
+        tutor_id: r?.tutor_id || currentTutorId || null,
+        request_id: reqId,
+        group_id: groupId || null,
+        start_at: String(startAt).slice(0, 16),
+        duration_hours: Number(durationHours || 2),
+        notes: null,
+        status: 'PLANNED'
+      }]);
+    }
+
+    async function migratePendingPlansToGroup(checkedIds, groupId, primaryReqId, fallbackNextAt) {
+      const existingForMembers = lessonPlanSessions.filter(s => checkedIds.includes(s.request_id) && !s.group_id);
+      const seenStart = new Set();
+      for (const s of existingForMembers) {
+        const key = String(s.start_at || '').slice(0, 16);
+        if (seenStart.has(key)) {
+          await deletePlanSessionRecord(s.id);
+        } else {
+          seenStart.add(key);
+          await updatePlanSessionRecord(s.id, { group_id: groupId, request_id: primaryReqId });
+        }
+      }
+      if (seenStart.size === 0 && fallbackNextAt) {
+        await ensureInitialPlanSession(primaryReqId, groupId, fallbackNextAt, 2);
+      }
+      await syncNextLessonFromPlan(primaryReqId, groupId);
+    }
+
+    function openQuickPlanFromSchedule() {
+      const sel = document.getElementById('tsQuickPlanSelect');
+      if (!sel || !sel.value) { alert('Επίλεξε πρώτα ένα μάθημα ή τμήμα από τη λίστα.'); return; }
+      const [reqId, groupId] = sel.value.split('||');
+      openLessonPlanModal(reqId, groupId || null);
+    }
+
+    function openLessonPlanFromHoursModal() {
+      const reqId = document.getElementById('mRequestId')?.value;
+      if (!reqId) return;
+      openLessonPlanModal(reqId, activeHoursGroupId || null);
+    }
+
+    async function openLessonPlanModal(reqId, groupId = null) {
+      const r = requests.find(x => x.id === reqId) || (groupId ? requests.find(x => x.group_id === groupId) : null);
+      if (!r) return;
+
+      const existingRaw = getSessionsForTarget(r.id, groupId);
+      if (existingRaw.length === 0 && r.next_lesson_at) {
+        await ensureInitialPlanSession(r.id, groupId, r.next_lesson_at, 2);
+      }
+
+      lpModalCtx = {
+        reqId: r.id,
+        groupId: groupId || null,
+        editingId: null,
+        addMode: 'single',
+        recDays: [1, 3]
+      };
+
+      const members = groupId ? requests.filter(m => m.group_id === groupId && m.status !== 'ΑΚΥΡΩΘΗΚΕ') : [r];
+      const subtitle = groupId
+        ? `👥 Τμήμα: ${r.group_name || r.course_title_snapshot} (${members.length} άτ.)`
+        : `${r.students?.last_name || ''} ${r.students?.first_name || ''} — ${r.course_title_snapshot || ''}`;
+      document.getElementById('lpSubtitle').textContent = subtitle;
+
+      const badge = document.getElementById('lpStatusBadge');
+      if (r.status === 'ΕΚΚΡΕΜΕΣ') {
+        badge.textContent = '⏳ Επιθυμία';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300';
+      } else {
+        badge.textContent = '✓ Ενεργό';
+        badge.className = 'text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+      }
+      badge.classList.remove('hidden');
+
+      const fbEl = document.getElementById('lpFallbackBanner');
+      if (fbEl) fbEl.classList.toggle('hidden', !(lessonPlanUsingFallback && isAdminUser));
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      document.getElementById('lpSingleDate').value = todayStr;
+      document.getElementById('lpSingleTime').value = '18:00';
+      document.getElementById('lpSingleHours').value = 2;
+      document.getElementById('lpSingleNote').value = '';
+
+      document.getElementById('lpRecStartDate').value = todayStr;
+      document.getElementById('lpRecTime').value = '18:00';
+      document.getElementById('lpRecHours').value = 2;
+      document.getElementById('lpRecNote').value = '';
+
+      const usedHrs = getUsedHoursForRequest(r.id);
+      const goalHrs = Number(r.package_hours || 0) > 0 ? Number(r.package_hours) : Number(r.expected_hours || 0);
+      const remHrs = Math.max(0, goalHrs - usedHrs);
+      const suggestedCount = remHrs >= 2 ? Math.min(20, Math.ceil(remHrs / 2)) : 4;
+      document.getElementById('lpRecCount').value = suggestedCount;
+
+      const todayDow = new Date().getDay();
+      lpModalCtx.recDays = [todayDow];
+      syncLpRecDayButtons();
+
+      setLessonPlanAddMode('single');
+      renderLessonPlanModalList();
+      document.getElementById('lessonPlanModal').classList.remove('hidden');
+    }
+
+    function setLessonPlanAddMode(mode) {
+      lpModalCtx.addMode = mode;
+      document.getElementById('lpSingleForm').classList.toggle('hidden', mode !== 'single');
+      document.getElementById('lpRecForm').classList.toggle('hidden', mode !== 'recurring');
+      document.getElementById('lpModeSingleBtn').className = mode === 'single'
+        ? 'py-2 rounded-lg font-bold bg-red-800 text-white transition'
+        : 'py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition';
+      document.getElementById('lpModeRecBtn').className = mode === 'recurring'
+        ? 'py-2 rounded-lg font-bold bg-indigo-700 text-white transition'
+        : 'py-2 rounded-lg font-bold text-slate-600 hover:text-slate-900 transition';
+      if (mode === 'recurring') updateLpRecPreview();
+    }
+
+    function syncLpRecDayButtons() {
+      document.querySelectorAll('#lpRecDaysWrap .lp-dow-btn').forEach(btn => {
+        const d = Number(btn.getAttribute('data-dow'));
+        const active = lpModalCtx.recDays.includes(d);
+        btn.className = active
+          ? 'lp-dow-btn py-1.5 rounded-lg border font-extrabold bg-indigo-700 text-white border-indigo-700 shadow-2xs'
+          : 'lp-dow-btn py-1.5 rounded-lg border font-bold bg-white text-slate-700 border-slate-300 hover:bg-slate-50';
+      });
+    }
+
+    function toggleLpRecDay(dow) {
+      const idx = lpModalCtx.recDays.indexOf(dow);
+      if (idx >= 0) lpModalCtx.recDays.splice(idx, 1);
+      else lpModalCtx.recDays.push(dow);
+      syncLpRecDayButtons();
+      updateLpRecPreview();
+    }
+
+    function computeRecurringDates() {
+      const startDateStr = document.getElementById('lpRecStartDate')?.value;
+      const timeStr = document.getElementById('lpRecTime')?.value || '18:00';
+      const count = Math.min(40, Math.max(1, Number(document.getElementById('lpRecCount')?.value || 1)));
+      if (!startDateStr || !lpModalCtx.recDays.length) return [];
+
+      const out = [];
+      const cur = new Date(startDateStr + 'T12:00:00');
+      if (isNaN(cur.getTime())) return [];
+      let safety = 0;
+      while (out.length < count && safety < 365) {
+        if (lpModalCtx.recDays.includes(cur.getDay())) {
+          const yyyy = cur.getFullYear();
+          const mm = String(cur.getMonth() + 1).padStart(2, '0');
+          const dd = String(cur.getDate()).padStart(2, '0');
+          out.push(`${yyyy}-${mm}-${dd}T${timeStr.slice(0, 5)}`);
+        }
+        cur.setDate(cur.getDate() + 1);
+        safety++;
+      }
+      return out;
+    }
+
+    function updateLpRecPreview() {
+      const el = document.getElementById('lpRecPreview');
+      if (!el) return;
+      const dates = computeRecurringDates();
+      const dur = Number(document.getElementById('lpRecHours')?.value || 2);
+      if (!dates.length) {
+        el.innerHTML = '<span class="text-rose-700 font-semibold">Επίλεξε τουλάχιστον 1 ημέρα εβδομάδας και ημερομηνία έναρξης.</span>';
+        return;
+      }
+      const totalHrs = +(dates.length * dur).toFixed(1);
+      const chips = dates.slice(0, 6).map(d => formatGrDayMonth(d.slice(0, 10))).join(', ');
+      const more = dates.length > 6 ? ` ... (+${dates.length - 6} ακόμα)` : '';
+      el.innerHTML = `Θα προστεθούν <strong>${dates.length} μαθήματα</strong> (${totalHrs} ώρ.): <span class="font-semibold">${chips}${more}</span> στις <strong>${dates[0].split('T')[1]}</strong>`;
+    }
+
+    async function addSinglePlanSession() {
+      const dateStr = document.getElementById('lpSingleDate').value;
+      const timeStr = document.getElementById('lpSingleTime').value;
+      const dur = Number(document.getElementById('lpSingleHours').value || 2);
+      const note = document.getElementById('lpSingleNote').value.trim() || null;
+      if (!dateStr || !timeStr || !dur || dur <= 0) {
+        alert('Συμπλήρωσε Ημερομηνία, Ώρα και Διάρκεια.');
+        return;
+      }
+      const startAt = `${dateStr}T${timeStr.slice(0, 5)}`;
+      const r = requests.find(x => x.id === lpModalCtx.reqId);
+      await insertPlanSessionRecords([{
+        tutor_id: r?.tutor_id || currentTutorId || null,
+        request_id: lpModalCtx.reqId,
+        group_id: lpModalCtx.groupId || null,
+        start_at: startAt,
+        duration_hours: dur,
+        notes: note,
+        status: 'PLANNED'
+      }]);
+      await syncNextLessonFromPlan(lpModalCtx.reqId, lpModalCtx.groupId);
+      document.getElementById('lpSingleNote').value = '';
+      renderLessonPlanModalList();
+      if (!document.getElementById('hoursModal').classList.contains('hidden')) refreshHoursModalPlanHint();
+      render();
+      showToast('Το μάθημα προστέθηκε στο πλάνο!');
+    }
+
+    async function addRecurringPlanSessions() {
+      const dates = computeRecurringDates();
+      const dur = Number(document.getElementById('lpRecHours').value || 2);
+      const note = document.getElementById('lpRecNote').value.trim() || null;
+      if (!dates.length) {
+        alert('Επίλεξε τουλάχιστον 1 ημέρα εβδομάδας και έγκυρη ημερομηνία έναρξης.');
+        return;
+      }
+      const r = requests.find(x => x.id === lpModalCtx.reqId);
+      const existingStarts = new Set(getSessionsForTarget(lpModalCtx.reqId, lpModalCtx.groupId).map(s => String(s.start_at || '').slice(0, 16)));
+      const rows = dates
+        .filter(dt => !existingStarts.has(dt))
+        .map(dt => ({
+          tutor_id: r?.tutor_id || currentTutorId || null,
+          request_id: lpModalCtx.reqId,
+          group_id: lpModalCtx.groupId || null,
+          start_at: dt,
+          duration_hours: dur,
+          notes: note,
+          status: 'PLANNED'
+        }));
+      if (!rows.length) {
+        alert('Όλες αυτές οι ημερομηνίες/ώρες υπάρχουν ήδη στο πλάνο.');
+        return;
+      }
+      await insertPlanSessionRecords(rows);
+      await syncNextLessonFromPlan(lpModalCtx.reqId, lpModalCtx.groupId);
+      renderLessonPlanModalList();
+      if (!document.getElementById('hoursModal').classList.contains('hidden')) refreshHoursModalPlanHint();
+      render();
+      showToast(`Προστέθηκαν ${rows.length} μαθήματα στο πλάνο!`);
+    }
+
+    function renderLessonPlanModalList() {
+      const listEl = document.getElementById('lpSessionsList');
+      const countEl = document.getElementById('lpCountLabel');
+      if (!listEl) return;
+
+      const all = getSessionsForTarget(lpModalCtx.reqId, lpModalCtx.groupId);
+      const plannedOnly = all.filter(s => s.status !== 'DONE');
+      const totalPlannedHrs = +plannedOnly.reduce((sum, s) => sum + Number(s.duration_hours || 2), 0).toFixed(1);
+      if (countEl) {
+        countEl.textContent = `Προγραμματισμένα: ${plannedOnly.length} (${totalPlannedHrs} ώρ.)${all.length > plannedOnly.length ? ` • Ολοκληρωμένα: ${all.length - plannedOnly.length}` : ''}`;
+      }
+
+      if (!all.length) {
+        listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-8 border border-dashed border-slate-200 rounded-xl">Δεν έχει οριστεί ακόμα πλάνο μαθημάτων.<br/>Πρόσθεσε ένα μάθημα ή δημιούργησε επαναλαμβανόμενο πλάνο από πάνω.</div>';
+        return;
+      }
+
+      listEl.innerHTML = all.map(s => {
+        const isDone = s.status === 'DONE';
+        const isEditing = lpModalCtx.editingId === s.id;
+        const [dPart, tPart] = String(s.start_at || '').split('T');
+        const durH = Number(s.duration_hours || 2);
+
+        if (isEditing) {
+          return `
+            <div class="bg-amber-50 border-2 border-amber-300 rounded-xl p-3 space-y-2 text-xs">
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div>
+                  <label class="text-[10px] font-semibold text-slate-600">Ημερομηνία</label>
+                  <input id="lpEditDate_${s.id}" type="date" value="${dPart || ''}" class="w-full mt-0.5 border border-slate-300 rounded-lg p-1.5 text-xs bg-white font-semibold" />
+                </div>
+                <div>
+                  <label class="text-[10px] font-semibold text-slate-600">Ώρα</label>
+                  <input id="lpEditTime_${s.id}" type="time" value="${(tPart || '18:00').slice(0, 5)}" class="w-full mt-0.5 border border-slate-300 rounded-lg p-1.5 text-xs bg-white font-semibold" />
+                </div>
+                <div class="col-span-2 sm:col-span-1">
+                  <label class="text-[10px] font-semibold text-slate-600">Διάρκεια (ώρ.)</label>
+                  <input id="lpEditHours_${s.id}" type="number" step="0.5" min="0.5" max="12" value="${durH}" class="w-full mt-0.5 border border-slate-300 rounded-lg p-1.5 text-xs bg-white font-bold" />
+                </div>
+              </div>
+              <input id="lpEditNote_${s.id}" type="text" value="${escHtml(s.notes || '')}" placeholder="Σημείωση..." class="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white" />
+              <div class="flex gap-1.5 justify-end">
+                <button type="button" onclick="lpModalCtx.editingId=null; renderLessonPlanModalList();" class="px-3 py-1 rounded-lg border border-slate-300 bg-white text-slate-600 font-bold text-[11px]">Ακύρωση</button>
+                <button type="button" onclick="saveEditedPlanSession('${s.id}')" class="px-3 py-1 rounded-lg bg-red-800 text-white font-bold text-[11px]">💾 Αποθήκευση</button>
+              </div>
+            </div>`;
+        }
+
+        const niceLine = formatGreekNextLessonLine(s.start_at, durH);
+        const safeNotes = escHtml(s.notes || '').replace(/'/g, '');
+        return `
+          <div class="${isDone ? 'bg-emerald-50/50 border-emerald-200 opacity-75' : 'bg-white border-slate-200'} border rounded-xl p-2.5 flex flex-wrap justify-between items-center gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-full ${isDone ? 'bg-emerald-100 text-emerald-800' : 'bg-indigo-50 text-indigo-800 border border-indigo-200'}">${isDone ? '✓ Έγινε' : `${durH} ώρ.`}</span>
+                <span class="font-bold text-slate-900 ${isDone ? 'line-through' : ''}">${niceLine}</span>
+              </div>
+              ${s.notes ? `<p class="text-[11px] text-slate-500 mt-0.5">📝 ${escHtml(s.notes)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${!isDone ? `
+                <button type="button" onclick="downloadSessionIcs('${lpModalCtx.reqId}', '${s.start_at}', ${durH}, '${safeNotes}')" title="Λήψη .ics (Apple/Outlook)" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-[10px] font-bold text-slate-700">🍎 .ics</button>
+                <button type="button" onclick="openGoogleCalendarLesson('${lpModalCtx.reqId}', '${s.start_at}', ${durH}, '${safeNotes}')" title="Άνοιγμα σε Google Calendar" class="px-2 py-1 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-[10px] font-bold text-emerald-800">🤖 Google</button>
+                <button type="button" onclick="lpModalCtx.editingId='${s.id}'; renderLessonPlanModalList();" title="Τροποποίηση" class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-[11px] font-bold text-slate-700">✏️</button>
+              ` : ''}
+              <button type="button" onclick="deletePlanSessionFromModal('${s.id}')" title="Διαγραφή" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700">🗑️</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    async function saveEditedPlanSession(sessionId) {
+      const dateStr = document.getElementById(`lpEditDate_${sessionId}`)?.value;
+      const timeStr = document.getElementById(`lpEditTime_${sessionId}`)?.value;
+      const dur = Number(document.getElementById(`lpEditHours_${sessionId}`)?.value || 2);
+      const note = document.getElementById(`lpEditNote_${sessionId}`)?.value.trim() || null;
+      if (!dateStr || !timeStr || !dur || dur <= 0) {
+        alert('Συμπλήρωσε έγκυρη ημερομηνία, ώρα και διάρκεια.');
+        return;
+      }
+      await updatePlanSessionRecord(sessionId, {
+        start_at: `${dateStr}T${timeStr.slice(0, 5)}`,
+        duration_hours: dur,
+        notes: note
+      });
+      lpModalCtx.editingId = null;
+      await syncNextLessonFromPlan(lpModalCtx.reqId, lpModalCtx.groupId);
+      renderLessonPlanModalList();
+      if (!document.getElementById('hoursModal').classList.contains('hidden')) refreshHoursModalPlanHint();
+      render();
+      showToast('Το προγραμματισμένο μάθημα τροποποιήθηκε!');
+    }
+
+    async function deletePlanSessionFromModal(sessionId) {
+      await deletePlanSessionRecord(sessionId);
+      if (lpModalCtx.editingId === sessionId) lpModalCtx.editingId = null;
+      await syncNextLessonFromPlan(lpModalCtx.reqId, lpModalCtx.groupId);
+      renderLessonPlanModalList();
+      if (!document.getElementById('hoursModal').classList.contains('hidden')) refreshHoursModalPlanHint();
+      render();
+      showToast('Το μάθημα αφαιρέθηκε από το πλάνο.');
+    }
+
+    async function quickDeletePlanSession(sessionId, reqId, groupId = null) {
+      if (!confirm('Να διαγραφεί αυτό το προγραμματισμένο μάθημα από το πλάνο;')) return;
+      if (String(sessionId).startsWith('__LEGACY__')) {
+        const ids = getTargetMemberReqIds(reqId, groupId);
+        await db.from('requests').update({ next_lesson_at: null }).in('id', ids);
+        requests.forEach(r => { if (ids.includes(r.id)) r.next_lesson_at = null; });
+      } else {
+        await deletePlanSessionRecord(sessionId);
+        await syncNextLessonFromPlan(reqId, groupId);
+      }
+      render();
+      showToast('Διαγράφηκε από το πλάνο.');
+    }
+
+    async function clearCoursePlanSessions() {
+      const planned = getSessionsForTarget(lpModalCtx.reqId, lpModalCtx.groupId).filter(s => s.status !== 'DONE');
+      if (!planned.length) { alert('Δεν υπάρχουν προγραμματισμένα μαθήματα για διαγραφή.'); return; }
+      if (!confirm(`Να διαγραφούν και τα ${planned.length} προγραμματισμένα μαθήματα από το πλάνο;`)) return;
+      for (const s of planned) {
+        await deletePlanSessionRecord(s.id);
+      }
+      await syncNextLessonFromPlan(lpModalCtx.reqId, lpModalCtx.groupId);
+      renderLessonPlanModalList();
+      if (!document.getElementById('hoursModal').classList.contains('hidden')) refreshHoursModalPlanHint();
+      render();
+      showToast('Το πλάνο καθαρίστηκε.');
+    }
+
+    function downloadCoursePlanIcs() {
+      downloadCoursePlanIcsFor(lpModalCtx.reqId, lpModalCtx.groupId);
+    }
+
+    // --- ΕΝΤΟΠΙΣΜΟΣ & ΕΠΙΒΕΒΑΙΩΣΗ ΕΠΟΜΕΝΟΥ ΜΑΘΗΜΑΤΟΣ ΚΑΤΑ ΤΗΝ ΚΑΤΑΧΩΡΙΣΗ ΩΡΩΝ ---
+    function findNextPlannedSessionAfterDate(reqId, groupId, lessonDateStr) {
+      const all = getSessionsForTarget(reqId, groupId).filter(s => s.status !== 'DONE');
+      const afterDay = all.find(s => String(s.start_at || '').slice(0, 10) > String(lessonDateStr || ''));
+      if (afterDay) return afterDay;
+      const r = requests.find(x => x.id === reqId);
+      if (r && r.next_lesson_at && String(r.next_lesson_at).slice(0, 10) > String(lessonDateStr || '')) {
+        return {
+          id: `__LEGACY__${r.id}`,
+          start_at: r.next_lesson_at,
+          duration_hours: 2,
+          isLegacy: true
+        };
+      }
+      return null;
+    }
+
+    function refreshHoursModalPlanHint() {
+      const reqId = document.getElementById('mRequestId')?.value;
+      const lessonDate = document.getElementById('mDate')?.value || new Date().toISOString().slice(0, 10);
+      const hintEl = document.getElementById('mNextPlanHint');
+      if (!reqId || !hintEl) return;
+
+      const nextSess = findNextPlannedSessionAfterDate(reqId, activeHoursGroupId, lessonDate);
+      hoursModalDetectedPlanSession = nextSess;
+
+      if (nextSess) {
+        const nice = formatGreekNextLessonLine(nextSess.start_at, nextSess.duration_hours || 2);
+        hintEl.innerHTML = `📅 Βάσει πλάνου: <strong>${nice}</strong> (${Number(nextSess.duration_hours || 2)} ώρ.) — θα ζητηθεί επιβεβαίωση στην αποθήκευση.`;
+        hintEl.classList.remove('hidden');
+        if (!hoursModalNextManual) {
+          document.getElementById('mNextLessonAt').value = String(nextSess.start_at).slice(0, 16);
+          document.getElementById('mNextNotSet').checked = false;
+        }
+      } else {
+        hintEl.classList.add('hidden');
+        if (!hoursModalNextManual) {
+          document.getElementById('mNextLessonAt').value = '';
+        }
+      }
+    }
+
+    function openConfirmNextLessonModal(primaryReq, groupId, proposedNextAt, fallbackHours) {
+      const fromPlan = Boolean(
+        hoursModalDetectedPlanSession &&
+        String(hoursModalDetectedPlanSession.start_at || '').slice(0, 16) === String(proposedNextAt || '').slice(0, 16)
+      );
+      const durH = fromPlan ? Number(hoursModalDetectedPlanSession.duration_hours || fallbackHours || 2) : Number(fallbackHours || 2);
+
+      cnlModalState = {
+        reqId: primaryReq.id,
+        groupId: groupId || null,
+        startAt: String(proposedNextAt).slice(0, 16),
+        durationHours: durH,
+        sessionId: fromPlan ? hoursModalDetectedPlanSession.id : null,
+        fromPlan
+      };
+
+      const subtitle = groupId
+        ? `👥 Τμήμα: ${primaryReq.group_name || primaryReq.course_title_snapshot}`
+        : `${primaryReq.students?.last_name || ''} ${primaryReq.students?.first_name || ''} — ${primaryReq.course_title_snapshot || ''}`;
+      document.getElementById('cnlSubtitle').textContent = subtitle;
+
+      const badge = document.getElementById('cnlSourceBadge');
+      badge.textContent = fromPlan ? '📅 Βάσει Πλάνου Μαθημάτων' : '📅 Επόμενο Μάθημα';
+      document.getElementById('cnlDateDisplay').textContent = `${formatGreekNextLessonLine(cnlModalState.startAt, durH)} (${durH} ώρ.)`;
+
+      const moreCount = getSessionsForTarget(primaryReq.id, groupId)
+        .filter(s => s.status !== 'DONE' && String(s.start_at || '').slice(0, 16) > cnlModalState.startAt).length;
+      const extraEl = document.getElementById('cnlExtraHint');
+      if (moreCount > 0) {
+        extraEl.textContent = `+ ${moreCount} ακόμα προγραμματισμένα μαθήματα ακολουθούν στο πλάνο`;
+        extraEl.classList.remove('hidden');
+      } else {
+        extraEl.classList.add('hidden');
+      }
+
+      const [dPart, tPart] = cnlModalState.startAt.split('T');
+      document.getElementById('cnlEditDate').value = dPart || '';
+      document.getElementById('cnlEditTime').value = (tPart || '18:00').slice(0, 5);
+      document.getElementById('cnlEditHours').value = durH;
+      document.getElementById('cnlEditNotSet').checked = false;
+
+      toggleCnlEditMode(false);
+      document.getElementById('confirmNextLessonModal').classList.remove('hidden');
+    }
+
+    function toggleCnlEditMode(showEdit) {
+      document.getElementById('cnlEditBox').classList.toggle('hidden', !showEdit);
+      document.getElementById('cnlMainActions').classList.toggle('hidden', showEdit);
+    }
+
+    async function confirmNextLessonAndSave() {
+      const btn = document.getElementById('cnlConfirmBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Αποθήκευση...'; }
+      try {
+        await finalizeSaveHours(cnlModalState.startAt, cnlModalState.durationHours, false);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '✓ Επιβεβαίωση & Αποθήκευση Ωρών'; }
+      }
+    }
+
+    async function saveHoursWithChangedNextLesson() {
+      const notSet = document.getElementById('cnlEditNotSet').checked;
+      const newDate = document.getElementById('cnlEditDate').value;
+      const newTime = document.getElementById('cnlEditTime').value;
+      const newDur = Number(document.getElementById('cnlEditHours').value || 2);
+      if (!notSet && (!newDate || !newTime)) {
+        alert('Συμπλήρωσε τη νέα Ημερομηνία & Ώρα ή επίλεξε «Δεν έχει οριστεί ακόμα».');
+        return;
+      }
+      const btn = document.getElementById('cnlSaveChangedBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Αποθήκευση...'; }
+      try {
+        const finalNext = notSet ? null : `${newDate}T${newTime.slice(0, 5)}`;
+        await finalizeSaveHours(finalNext, newDur, true);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💾 Αποθήκευση με Νέα Ημερομηνία'; }
+      }
+    }
+
+    async function reconcileLessonPlanAfterLoggingHours(primaryReq, groupId, lessonDate, confirmedNextAt, confirmedNextDur, wasChanged) {
+      const targetSessions = getSessionsForTarget(primaryReq.id, groupId);
+      const sameDayPlanned = targetSessions.filter(s => s.status !== 'DONE' && String(s.start_at || '').slice(0, 10) === String(lessonDate || ''));
+      for (const s of sameDayPlanned) {
+        await updatePlanSessionRecord(s.id, { status: 'DONE' });
+      }
+
+      if (wasChanged) {
+        const origSessId = cnlModalState.sessionId;
+        if (origSessId && !String(origSessId).startsWith('__LEGACY__')) {
+          if (confirmedNextAt) {
+            await updatePlanSessionRecord(origSessId, {
+              start_at: confirmedNextAt,
+              duration_hours: Number(confirmedNextDur || 2)
+            });
+          } else {
+            await deletePlanSessionRecord(origSessId);
+          }
+          return;
+        }
+      }
+
+      if (confirmedNextAt) {
+        await ensureInitialPlanSession(primaryReq.id, groupId, confirmedNextAt, confirmedNextDur || 2);
+      }
+    }
+
 checkSession();
   </script>
 </body>
