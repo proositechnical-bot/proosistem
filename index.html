@@ -400,6 +400,7 @@
           <input id="nsPhone" type="tel" placeholder="Τηλέφωνο" class="border rounded-lg p-2 text-sm bg-white" />
           <input id="nsEmail" type="email" placeholder="Email" class="border rounded-lg p-2 text-sm bg-white" />
         </div>
+        <input id="nsAddress" type="text" placeholder="Διεύθυνση (προαιρετικό, για απόδειξη)" class="w-full border rounded-lg p-2 text-sm bg-white" />
       </div>
 
       <!-- Ίδρυμα - Σχολή - Μάθημα (συνδεδεμένο με Μαθήματα Σχολών) -->
@@ -1270,8 +1271,8 @@
   </div>
 
   <!-- 17. Modal Επεξεργασίας Στοιχείων / Email Φοιτητή (Admin) -->
-  <div id="editStudentModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-4">
-    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3.5 shadow-xl">
+  <div id="editStudentModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white w-full max-w-md rounded-2xl p-5 space-y-3.5 shadow-xl my-auto max-h-[92vh] overflow-y-auto">
       <div class="flex justify-between items-start gap-2">
         <div>
           <h2 class="font-bold text-lg text-slate-900">✏️ Στοιχεία &amp; Email Φοιτητή</h2>
@@ -1288,6 +1289,10 @@
         <label class="text-xs font-semibold text-slate-700">Τηλέφωνο</label>
         <input id="esPhone" type="tel" placeholder="69..." class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-sm outline-none focus:border-red-800" />
       </div>
+      <div>
+        <label class="text-xs font-semibold text-slate-700">Διεύθυνση (για έκδοση απόδειξης)</label>
+        <input id="esAddress" type="text" placeholder="π.χ. Παπαστράτου 67, Πειραιάς 185 45" class="w-full mt-1 border border-slate-300 rounded-xl p-2.5 text-sm outline-none focus:border-red-800" />
+      </div>
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-xs font-semibold text-slate-700">Ίδρυμα</label>
@@ -1298,9 +1303,14 @@
           <input id="esDepartment" type="text" class="w-full mt-1 border border-slate-300 rounded-xl p-2 text-xs uppercase" />
         </div>
       </div>
-      <div class="flex gap-2 pt-1">
-        <button type="button" onclick="closeModal('editStudentModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
-        <button type="button" id="esSaveBtn" onclick="saveEditStudent()" class="flex-1 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-semibold">Αποθήκευση</button>
+      <div class="pt-1 border-t border-slate-100 space-y-2">
+        <button type="button" id="esCopyReceiptBtn" onclick="copyStudentReceiptDetails()" class="w-full py-2.5 px-3 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs shadow-sm active:scale-95 transition">
+          📋 Αντιγραφή Στοιχείων για Απόδειξη (Γραμματεία)
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeModal('editStudentModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
+          <button type="button" id="esSaveBtn" onclick="saveEditStudent()" class="flex-1 py-2.5 rounded-xl bg-red-800 hover:bg-red-700 text-white font-semibold">Αποθήκευση</button>
+        </div>
       </div>
     </div>
   </div>
@@ -5131,7 +5141,7 @@
       const enriched = students.map(s => ({ ...s, bal: getStudentBalance(s) }));
       const matchesQuery = s => {
         if (!q) return true;
-        const hay = `${s.last_name || ''} ${s.first_name || ''} ${s.email || ''} ${s.phone || ''} ${s.institution || ''} ${s.department || ''}`.toLowerCase();
+        const hay = `${s.last_name || ''} ${s.first_name || ''} ${s.email || ''} ${s.phone || ''} ${s.address || ''} ${s.institution || ''} ${s.department || ''}`.toLowerCase();
         return hay.includes(q);
       };
 
@@ -5281,6 +5291,7 @@
                     ? `<a href="mailto:${encodeURIComponent(s.email)}" class="text-blue-700 underline break-all">✉️ ${escHtml(s.email)}</a>`
                     : `<button type="button" onclick="openEditStudentModal('${s.id}')" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300">⚠️ Χωρίς email — + Προσθήκη</button>`}
                 </div>
+                ${s.address ? `<p class="text-[11px] text-slate-500 mt-0.5 break-words">📍 ${escHtml(s.address)}</p>` : ''}
               </div>
               <span class="text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeClass}">
                 ${badgeText}
@@ -7239,6 +7250,7 @@ Please consider the environment before printing this email.`;
       document.getElementById('nrStatusWrap').classList.add('hidden');
       document.getElementById('nrTutorNotesWrap').classList.add('hidden');
       document.getElementById('nrStudentSearch').value = '';
+      if (document.getElementById('nsAddress')) document.getElementById('nsAddress').value = '';
       populateNrStudents();
 
       document.getElementById('nrTutorSelect').innerHTML =
@@ -7578,7 +7590,8 @@ Please consider the environment before printing this email.`;
           institution: inst,
           department: dept,
           phone: document.getElementById('nsPhone').value.trim() || null,
-          email: document.getElementById('nsEmail').value.trim() || null
+          email: document.getElementById('nsEmail').value.trim() || null,
+          address: document.getElementById('nsAddress')?.value.trim() || null
         }).select().single();
 
         if (sErr) { alert('Σφάλμα φοιτητή: ' + sErr.message); return; }
@@ -13615,16 +13628,61 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
       document.getElementById('esFullNameLabel').textContent = `${st.last_name || ''} ${st.first_name || ''}`.trim();
       document.getElementById('esEmail').value = st.email || '';
       document.getElementById('esPhone').value = st.phone || '';
+      if (document.getElementById('esAddress')) document.getElementById('esAddress').value = st.address || '';
       document.getElementById('esInstitution').value = st.institution || '';
       document.getElementById('esDepartment').value = st.department || '';
+      const copyBtn = document.getElementById('esCopyReceiptBtn');
+      if (copyBtn) {
+        clearTimeout(window._esCopyBtnTimer);
+        copyBtn.textContent = '📋 Αντιγραφή Στοιχείων για Απόδειξη (Γραμματεία)';
+        copyBtn.classList.remove('border-emerald-500', 'bg-emerald-600', 'text-white');
+        copyBtn.classList.add('border-indigo-300', 'bg-indigo-50', 'hover:bg-indigo-100', 'text-indigo-900');
+      }
       document.getElementById('editStudentModal').classList.remove('hidden');
       setTimeout(() => document.getElementById('esEmail').focus(), 50);
+    }
+
+    function copyStudentReceiptDetails() {
+      const fullName = (document.getElementById('esFullNameLabel')?.textContent || '').trim();
+      const address = (document.getElementById('esAddress')?.value || '').trim();
+      const phone = (document.getElementById('esPhone')?.value || '').trim();
+      const email = (document.getElementById('esEmail')?.value || '').trim();
+      const inst = (document.getElementById('esInstitution')?.value || '').trim().toUpperCase();
+      const dept = (document.getElementById('esDepartment')?.value || '').trim().toUpperCase();
+
+      const lines = [];
+      if (fullName) lines.push(`Ονοματεπώνυμο: ${fullName}`);
+      lines.push(`Διεύθυνση: ${address || '—'}`);
+      if (phone) lines.push(`Τηλέφωνο: ${phone}`);
+      if (email) lines.push(`Email: ${email}`);
+      if (inst || dept) lines.push(`Ίδρυμα / Σχολή: ${[inst, dept].filter(Boolean).join(' • ')}`);
+
+      const text = lines.join('\n');
+      const toastMsg = address
+        ? 'Τα στοιχεία αντιγράφηκαν — έτοιμα για αποστολή στη γραμματεία!'
+        : 'Τα στοιχεία αντιγράφηκαν (σημ.: η διεύθυνση είναι κενή).';
+      copyTextToClipboard(text, toastMsg);
+
+      const btn = document.getElementById('esCopyReceiptBtn');
+      if (btn) {
+        const orig = '📋 Αντιγραφή Στοιχείων για Απόδειξη (Γραμματεία)';
+        btn.textContent = '✓ Αντιγράφηκαν τα στοιχεία!';
+        btn.classList.remove('border-indigo-300', 'bg-indigo-50', 'hover:bg-indigo-100', 'text-indigo-900');
+        btn.classList.add('border-emerald-500', 'bg-emerald-600', 'text-white');
+        clearTimeout(window._esCopyBtnTimer);
+        window._esCopyBtnTimer = setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('border-emerald-500', 'bg-emerald-600', 'text-white');
+          btn.classList.add('border-indigo-300', 'bg-indigo-50', 'hover:bg-indigo-100', 'text-indigo-900');
+        }, 2200);
+      }
     }
 
     async function saveEditStudent() {
       const sid = document.getElementById('esId').value;
       const email = document.getElementById('esEmail').value.trim() || null;
       const phone = document.getElementById('esPhone').value.trim() || null;
+      const address = document.getElementById('esAddress')?.value.trim() || null;
       const institution = document.getElementById('esInstitution').value.trim().toUpperCase() || null;
       const department = document.getElementById('esDepartment').value.trim().toUpperCase() || null;
       if (email && !email.includes('@')) {
@@ -13636,7 +13694,7 @@ CREATE POLICY "Allow authenticated full access to admin_tasks"
       btn.textContent = 'Αποθήκευση...';
       btn.disabled = true;
 
-      const { error } = await db.from('students').update({ email, phone, institution, department }).eq('id', sid);
+      const { error } = await db.from('students').update({ email, phone, address, institution, department }).eq('id', sid);
       btn.textContent = 'Αποθήκευση';
       btn.disabled = false;
       if (error) {
