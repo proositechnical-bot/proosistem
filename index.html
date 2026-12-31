@@ -652,6 +652,11 @@
         <input id="pmNotes" type="text" placeholder="π.χ. Προκαταβολή πακέτου / Εξόφληση" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
       </div>
 
+      <label id="pmExcludeBalanceWrap" class="flex items-center gap-2 text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2.5 cursor-pointer">
+        <input id="pmExcludeFromBalance" type="checkbox" class="w-4 h-4 rounded accent-slate-700" />
+        <span>📁 Μόνο απεικόνιση — εκτός ισολογισμού &amp; ταμείου (εμφανίζεται σε Κινήσεις &amp; Λογίστρια)</span>
+      </label>
+
       <div class="flex gap-2 pt-2">
         <button onclick="closeModal('paymentModal')" class="flex-1 py-2.5 rounded-xl border border-slate-300 font-medium text-slate-700">Ακύρωση</button>
         <button onclick="savePayment()" id="pmSaveBtn" class="flex-1 py-2.5 rounded-xl bg-red-800 text-white font-semibold">Αποθήκευση</button>
@@ -2709,10 +2714,17 @@
       return 'ΜΕ ΑΠΟΔΕΙΞΗ';
     }
 
+    function isBalanceExcludedPayment(p) {
+      if (!p) return false;
+      if (p.exclude_from_balance === true) return true;
+      return /\[ΕΚΤΟΣ_ΙΣΟΛ\]/i.test(String(p.notes || ''));
+    }
+
     function getPaymentCleanNotes(p) {
       return String(p?.notes || '')
         .replace(/\s*\[ΑΠΟΔ:\s*[0-9]+(?:[.,][0-9]+)?\s*€?\s*\]\s*/ig, ' ')
         .replace(/\s*\[ΔΩΡΕΑΝ\]\s*/ig, ' ')
+        .replace(/\s*\[ΕΚΤΟΣ_ΙΣΟΛ\]\s*/ig, ' ')
         .trim();
     }
 
@@ -2782,19 +2794,19 @@
 
     function getTutorFrontedTotal(tutorId) {
       return +payments
-        .filter(p => p.paid_by_tutor_id === tutorId && (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE'))
+        .filter(p => p.paid_by_tutor_id === tutorId && (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE') && !isBalanceExcludedPayment(p))
         .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
     }
 
     function getTutorBalance(tutorId) {
       const earned = logs.filter(l => l.tutor_id === tutorId).reduce((s, l) => s + Number(l.tutor_earning || 0), 0);
       const fronted = getTutorFrontedTotal(tutorId);
-      const paid = payments.filter(p => p.tutor_id === tutorId && p.type === 'TUTOR_PAYOUT').reduce((s, p) => s + Number(p.amount || 0), 0);
+      const paid = payments.filter(p => p.tutor_id === tutorId && p.type === 'TUTOR_PAYOUT' && !isBalanceExcludedPayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0);
       return +(earned + fronted - paid).toFixed(2);
     }
 
     function renderSemesterResultsBlock(totalStudentDebtAll = 0) {
-      const semPayments = payments.filter(p => matchesPeriod(p, selectedPeriod));
+      const semPayments = payments.filter(p => matchesPeriod(p, selectedPeriod) && !isBalanceExcludedPayment(p));
       const semLogs = logs.filter(l => matchesPeriod(l, selectedPeriod));
       const semReqs = requests.filter(r => matchesPeriod(r, selectedPeriod));
 
@@ -4076,8 +4088,8 @@
         }
 
         else if (currentTab === 'admin_cash') {
-          const totalIn = payments.filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME').reduce((s, p) => s + Number(p.amount || 0), 0);
-          const totalOut = payments.filter(p => (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE') && !p.paid_by_tutor_id).reduce((s, p) => s + Number(p.amount || 0), 0);
+          const totalIn = payments.filter(p => (p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME') && !isBalanceExcludedPayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0);
+          const totalOut = payments.filter(p => (p.type === 'TUTOR_PAYOUT' || p.type === 'EXPENSE') && !p.paid_by_tutor_id && !isBalanceExcludedPayment(p)).reduce((s, p) => s + Number(p.amount || 0), 0);
           const cashNow = +(totalIn - totalOut).toFixed(2);
 
           const periodReqs = requests.filter(r => r.status !== 'ΑΚΥΡΩΘΗΚΕ' && matchesPeriod(r, selectedPeriod));
@@ -4104,7 +4116,7 @@
           // Υπόλοιπο προς Unistudents = Σύνολο προμηθειών (lesson_logs) - Πληρωμές εξόδων κατηγορίας UNISTUDENTS
           const uniEarnedTotal = +logs.reduce((s, l) => s + Number(l.unistudents_earning || 0), 0).toFixed(2);
           const uniPaidTotal = +payments
-            .filter(p => p.type === 'EXPENSE' && getPaymentExpenseCategory(p) === 'UNISTUDENTS')
+            .filter(p => p.type === 'EXPENSE' && getPaymentExpenseCategory(p) === 'UNISTUDENTS' && !isBalanceExcludedPayment(p))
             .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
           const uniOwed = +(uniEarnedTotal - uniPaidTotal).toFixed(2);
 
@@ -4279,6 +4291,8 @@
             if (!matchesPeriod(p, paymentFilterPeriod)) return false;
             if (paymentFilterType === 'WAIVER') {
               if (!isWaiverPayment(p)) return false;
+            } else if (paymentFilterType === 'EXCLUDED') {
+              if (!isBalanceExcludedPayment(p)) return false;
             } else if (paymentFilterType !== 'ALL' && p.type !== paymentFilterType) {
               return false;
             }
@@ -4315,6 +4329,7 @@
                   <option value="TUTOR_PAYOUT" ${paymentFilterType === 'TUTOR_PAYOUT' ? 'selected' : ''}>Πληρωμές Καθηγητών</option>
                   <option value="EXPENSE" ${paymentFilterType === 'EXPENSE' ? 'selected' : ''}>Έξοδα</option>
                   <option value="OTHER_INCOME" ${paymentFilterType === 'OTHER_INCOME' ? 'selected' : ''}>Λοιπά Έσοδα</option>
+                  <option value="EXCLUDED" ${paymentFilterType === 'EXCLUDED' ? 'selected' : ''}>📁 Εκτός Ισολογισμού (Απεικόνιση)</option>
                 </select>
                 <select onchange="paymentFilterCat = this.value; if(this.value !== 'ALL') paymentFilterType = 'EXPENSE'; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                   <option value="ALL" ${paymentFilterCat === 'ALL' ? 'selected' : ''}>Όλες οι Κατηγορίες Εξόδων</option>
@@ -4331,6 +4346,7 @@
 
           const list = filteredPayments.map(p => {
             const isWaiver = isWaiverPayment(p);
+            const isBalExcl = isBalanceExcludedPayment(p);
             const isIncome = p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME';
             const semTag = getRecordSemester(p);
             const expCat = p.type === 'EXPENSE' ? getPaymentExpenseCategory(p) : '';
@@ -4359,6 +4375,9 @@
             const paidByObj = p.paid_by_tutor_id ? tutors.find(t => t.id === p.paid_by_tutor_id) : null;
             const paidByBadge = paidByObj
               ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-indigo-50 text-indigo-800 border-indigo-200">💳 Πλήρωσε: ${paidByObj.short_name} (→ υπόλοιπο)</span>`
+              : '';
+            const balExclBadge = isBalExcl
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-300" title="Μόνο απεικόνιση — δεν επηρεάζει Ταμείο &amp; Ισολογισμό">📁 Εκτός ισολογισμού</span>`
               : '';
 
             const pEmail = (p.students?.email || '').trim();
@@ -4390,6 +4409,7 @@
                     <span class="text-[11px] text-slate-400">${p.payment_date}</span>
                     ${renderSemesterBadge(semTag, 'xs')}
                     ${partialBadge}
+                    ${balExclBadge}
                     ${invoiceToggle}
                     ${paidByBadge}
                   </div>
@@ -4404,7 +4424,7 @@
                       ${isWaiver ? `🎁 -${p.credited_amount}€` : `${isIncome ? '+' : '-'}${p.amount}€`}
                     </div>
                     <button onclick="openEditPaymentModal('${p.id}')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία κίνησης">✏️</button>
-                    ${(p.type === 'EXPENSE' || isWaiver) ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="${isWaiver ? 'Διαγραφή δωρεάν πίστωσης' : 'Διαγραφή εξόδου'}">🗑️</button>` : ''}
+                    ${(p.type === 'EXPENSE' || p.type === 'OTHER_INCOME' || isWaiver) ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="${isWaiver ? 'Διαγραφή δωρεάν πίστωσης' : 'Διαγραφή κίνησης'}">🗑️</button>` : ''}
                   </div>
                   ${paidByObj ? `<div class="text-[10px] font-semibold text-indigo-700">Εκτός ταμείου</div>` : ''}
                   ${isWaiver ? `<div class="text-[10px] text-indigo-600">Αφαίρεση οφειλής</div>` : (p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : '')}
@@ -8536,6 +8556,7 @@ Please consider the environment before printing this email.`;
       document.getElementById('pmAmount').value = defaultAmount;
       document.getElementById('pmNotes').value = '';
       document.getElementById('pmHasInvoice').checked = false;
+      if (document.getElementById('pmExcludeFromBalance')) document.getElementById('pmExcludeFromBalance').checked = false;
       const amtLbl = document.getElementById('pmAmountLabel');
       if (amtLbl) amtLbl.textContent = 'Ποσό Ταμείου (€)';
       const fileInp = document.getElementById('pmReceiptFile');
@@ -8668,6 +8689,7 @@ Please consider the environment before printing this email.`;
       document.getElementById('pmDate').value = p.payment_date || new Date().toISOString().split('T')[0];
       document.getElementById('pmAmount').value = isWaiverEdit ? (p.credited_amount || '') : (p.amount || '');
       document.getElementById('pmHasInvoice').checked = Boolean(p.has_invoice);
+      if (document.getElementById('pmExcludeFromBalance')) document.getElementById('pmExcludeFromBalance').checked = isBalanceExcludedPayment(p);
       const amtLblEdit = document.getElementById('pmAmountLabel');
       if (amtLblEdit) amtLblEdit.textContent = isWaiverEdit ? 'Ποσό Δωρεάν / Αφαίρεσης (€)' : 'Ποσό Ταμείου (€)';
 
@@ -8700,7 +8722,7 @@ Please consider the environment before printing this email.`;
         const curCat = getPaymentExpenseCategory(p);
         const catList = activeCats.some(c => c.name === curCat) ? activeCats : [...activeCats, { name: curCat }];
         catSelect.innerHTML = catList.map(c => `<option value="${c.name}" ${c.name === curCat ? 'selected' : ''}>${c.name}</option>`).join('');
-        let cleanNote = p.notes || '';
+        let cleanNote = getPaymentCleanNotes(p);
         if (cleanNote.startsWith(curCat + ' — ')) cleanNote = cleanNote.slice((curCat + ' — ').length);
         else if (cleanNote === curCat) cleanNote = '';
         document.getElementById('pmNotes').value = cleanNote;
@@ -8833,13 +8855,18 @@ Please consider the environment before printing this email.`;
 
       const expCat = type === 'EXPENSE' ? (document.getElementById('pmExpCategory')?.value || 'ΛΟΙΠΑ') : null;
       const hasInvoice = type === 'EXPENSE' ? Boolean(document.getElementById('pmHasInvoice')?.checked) : false;
+      const excludeFromBalance = Boolean(document.getElementById('pmExcludeFromBalance')?.checked);
       const rawNote = document.getElementById('pmNotes').value.trim()
         .replace(/\s*\[ΑΠΟΔ:\s*[0-9]+(?:[.,][0-9]+)?\s*€?\s*\]\s*/ig, ' ')
         .replace(/\s*\[ΔΩΡΕΑΝ\]\s*/ig, ' ')
+        .replace(/\s*\[ΕΚΤΟΣ_ΙΣΟΛ\]\s*/ig, ' ')
         .trim();
-      const finalNote = type === 'EXPENSE'
+      const baseNote = type === 'EXPENSE'
         ? (rawNote ? `${expCat} — ${rawNote}` : expCat)
         : rawNote;
+      const finalNote = excludeFromBalance
+        ? (baseNote ? `${baseNote} [ΕΚΤΟΣ_ΙΣΟΛ]` : '[ΕΚΤΟΣ_ΙΣΟΛ]')
+        : baseNote;
 
       const targetTutorId = type === 'TUTOR_PAYOUT' ? document.getElementById('pmTutorSelect').value : null;
       const paidByTutorId = (type === 'TUTOR_PAYOUT' || type === 'EXPENSE')
@@ -8938,7 +8965,9 @@ Please consider the environment before printing this email.`;
       const isWaiv = isWaiverPayment(p);
       const msg = isWaiv
         ? `Είσαι σίγουρος ότι θέλεις να διαγράψεις τη δωρεάν αφαίρεση οφειλής (${p.credited_amount}€ για ${p.students?.last_name || ''} ${p.students?.first_name || ''}, ${p.payment_date || ''});`
-        : `Είσαι σίγουρος ότι θέλεις να διαγράψεις το έξοδο «${getPaymentExpenseCategory(p)}» (${p.amount}€, ${p.payment_date || ''});`;
+        : (p.type === 'OTHER_INCOME'
+            ? `Είσαι σίγουρος ότι θέλεις να διαγράψεις την εγγραφή «${getPaymentCleanNotes(p) || 'Λοιπό έσοδο'}» (${p.amount}€, ${p.payment_date || ''});`
+            : `Είσαι σίγουρος ότι θέλεις να διαγράψεις το έξοδο «${getPaymentExpenseCategory(p)}» (${p.amount}€, ${p.payment_date || ''});`);
       if (!confirm(msg)) return;
       const { error } = await db.from('payments').delete().eq('id', paymentId);
       if (error) { alert('Σφάλμα διαγραφής: ' + error.message); return; }
@@ -9027,7 +9056,8 @@ info@proosistem.gr | www.proosistem.gr`;
         'Κατηγορία / Καθηγητής': p.type === 'TUTOR_PAYOUT' ? (p.tutors?.short_name || '') : getPaymentExpenseCategory(p),
         'Ποσό (€)': p.amount,
         'Τιμολόγιο': p.has_invoice ? 'ΝΑΙ' : 'ΟΧΙ',
-        'Σημειώσεις': p.notes || ''
+        'Εκτός Ισολογισμού': isBalanceExcludedPayment(p) ? 'ΝΑΙ' : '',
+        'Σημειώσεις': getPaymentCleanNotes(p)
       }));
 
       const allPayRows = payments.map(p => ({
@@ -9042,6 +9072,7 @@ info@proosistem.gr | www.proosistem.gr`;
         'Απόδειξη': getPaymentReceiptLabel(p),
         'Ποσό Απόδειξης (€)': getPaymentReceiptAmount(p),
         'Τιμολόγιο': p.has_invoice ? 'ΝΑΙ' : 'ΟΧΙ',
+        'Εκτός Ισολογισμού': isBalanceExcludedPayment(p) ? 'ΝΑΙ' : '',
         'Σημειώσεις': getPaymentCleanNotes(p)
       }));
 
@@ -9174,7 +9205,7 @@ info@proosistem.gr | www.proosistem.gr`;
         : [];
       const pReqs = Array.from(new Map([...baseReqs, ...extraKatKpiReqs].map(r => [r.id, r])).values());
       const pLogs = logs.filter(l => matchesPeriod(l, periodVal));
-      const pPays = payments.filter(p => matchesPeriod(p, periodVal));
+      const pPays = payments.filter(p => matchesPeriod(p, periodVal) && !isBalanceExcludedPayment(p));
 
       const isSatisfied = r => r.status === 'OK' || r.status === 'ΟΛΟΚΛΗΡΩΘΗΚΕ';
       const totalRequests = pReqs.length;
@@ -9977,7 +10008,7 @@ info@proosistem.gr | www.proosistem.gr`;
       const periodVal = 'SEM:' + semLabel;
       const semReqs = requests.filter(r => matchesPeriod(r, periodVal));
       const semLogs = logs.filter(l => matchesPeriod(l, periodVal));
-      const semPays = payments.filter(p => matchesPeriod(p, periodVal));
+      const semPays = payments.filter(p => matchesPeriod(p, periodVal) && !isBalanceExcludedPayment(p));
 
       const upfront = semReqs.filter(r => r.status !== 'ΑΚΥΡΩΘΗΚΕ').reduce((s, r) => s + Number(r.upfront_charge || 0), 0);
       const hourly = semLogs.reduce((s, l) => s + Number(l.total_charge || 0), 0);
