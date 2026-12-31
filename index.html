@@ -19,9 +19,13 @@
   <style>
     @media print {
       header, nav, .no-print { display: none !important; }
-      body { background: #ffffff !important; padding-bottom: 0 !important; }
+      body { background: #ffffff !important; padding-bottom: 0 !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
       main { max-width: 100% !important; padding: 0 !important; margin: 0 !important; }
       .kpi-card { break-inside: avoid; page-break-inside: avoid; box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      .print-section { box-shadow: none !important; border: 1px solid #cbd5e1 !important; }
+      table thead { display: table-header-group; }
+      table tfoot { display: table-footer-group; }
+      table tr { break-inside: avoid; page-break-inside: avoid; }
       canvas { max-width: 100% !important; }
     }
   </style>
@@ -586,7 +590,7 @@
           <input id="pmDate" type="date" onchange="syncPaymentSemesterFromDate()" class="w-full mt-1 border rounded-lg p-2.5 text-sm" />
         </div>
         <div>
-          <label class="text-xs font-semibold text-slate-600">Ποσό Ταμείου (€)</label>
+          <label id="pmAmountLabel" class="text-xs font-semibold text-slate-600">Ποσό Ταμείου (€)</label>
           <input id="pmAmount" type="number" step="0.01" oninput="updateCreditPreview()" class="w-full mt-1 border rounded-lg p-2.5 text-sm font-bold" />
         </div>
       </div>
@@ -600,9 +604,22 @@
         <div>
           <label class="text-xs font-semibold text-slate-600">Τρόπος / Απόδειξη</label>
           <select id="pmReceipt" onchange="updateCreditPreview()" class="w-full mt-1 border rounded-lg p-2.5 text-sm">
-            <option value="ΜΕ ΑΠΟΔΕΙΞΗ">Με Απόδειξη (0% έκπτωση)</option>
+            <option value="ΜΕ ΑΠΟΔΕΙΞΗ">Με Απόδειξη — όλο το ποσό (0% έκπτωση)</option>
+            <option value="ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ">Μερική Απόδειξη — μέρος του ποσού</option>
             <option value="ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ">Χωρίς Απόδειξη (+10% μόνο στην οφειλή)</option>
+            <option value="ΔΩΡΕΑΝ">🎁 Δωρεάν / Αφαίρεση από Οφειλή (0€ ταμείο)</option>
           </select>
+        </div>
+        <div id="pmPartialReceiptWrap" class="hidden bg-amber-50/70 border border-amber-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="pmReceiptAmount" class="text-xs font-bold text-amber-900">Ποσό Απόδειξης (€) *</label>
+            <span id="pmPartialNoReceiptLabel" class="text-[11px] font-bold text-slate-600"></span>
+          </div>
+          <input id="pmReceiptAmount" type="number" step="0.01" min="0.01" placeholder="π.χ. 50" oninput="updateCreditPreview()" class="w-full border border-amber-300 rounded-lg p-2 text-sm font-extrabold bg-white outline-none focus:border-red-800" />
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input id="pmPartialApplyDiscount" type="checkbox" checked onchange="updateCreditPreview()" class="w-4 h-4 rounded accent-red-800" />
+            <span>Έκπτωση +10% στο μέρος χωρίς απόδειξη (μόνο στην οφειλή)</span>
+          </label>
         </div>
         <div id="pmCreditPreview" class="text-xs text-emerald-700 font-semibold leading-relaxed"></div>
         <div id="pmReceiptFileWrap" class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 space-y-1.5">
@@ -786,6 +803,10 @@
 
       <button onclick="exportFullBackup()" class="w-full py-3 rounded-xl bg-red-800 text-white font-bold text-sm shadow-sm active:scale-95 transition">
         📦 Πλήρες Backup (Όλα σε 1 κοινό Excel)
+      </button>
+
+      <button onclick="openAccountantReport()" class="w-full py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold text-xs shadow-sm active:scale-95 transition">
+        🧾 Εκτύπωση &amp; Excel για Λογίστρια (Ημερολογιακό Έτος)
       </button>
 
       <div class="grid grid-cols-2 gap-2 pt-1">
@@ -1654,6 +1675,7 @@
     let studentSearchQuery = '';
     let selectedPeriod = 'CURRENT'; // initialized to current semester in initApp()
     let kpiPeriod = 'CURRENT';
+    let kpiAudience = 'internal'; // 'internal' (Μεταξύ μας) | 'tutors' (Για Καθηγητές)
     let paymentFilterPeriod = 'CURRENT';
     let paymentFilterType = 'ALL';
     let paymentFilterCat = 'ALL';
@@ -2611,13 +2633,129 @@
       return +(prev + earnedPackages + hourlyCharged - credited).toFixed(2);
     }
 
-    function calcCreditedBreakdown(studentId, amount, receiptType) {
-      if (receiptType !== 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ') {
-        return { credited: +amount.toFixed(2), debtCovered: 0, kavaAdded: 0, isSplit: false };
+    function isWaiverPayment(p) {
+      if (!p || p.type !== 'STUDENT_PAYMENT') return false;
+      const rType = String(p.receipt_type || '').trim().toUpperCase();
+      if (rType === 'ΔΩΡΕΑΝ' || rType.startsWith('ΔΩΡΕΑΝ')) return true;
+      if (/\[ΔΩΡΕΑΝ\]/i.test(String(p.notes || ''))) return true;
+      if (Number(p.amount || 0) === 0 && Number(p.credited_amount || 0) > 0) return true;
+      return false;
+    }
+
+    function getStudentPaymentStats(student) {
+      const sid = typeof student === 'string' ? student : student?.id;
+      const stPays = payments.filter(p => p.student_id === sid && p.type === 'STUDENT_PAYMENT');
+      const realPays = stPays.filter(p => !isWaiverPayment(p));
+      const waiverPays = stPays.filter(isWaiverPayment);
+      const totalPaidCash = +realPays.reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const totalCredited = +stPays.reduce((s, p) => s + Number(p.credited_amount || 0), 0).toFixed(2);
+      const totalWaived = +waiverPays.reduce((s, p) => s + Number(p.credited_amount || 0), 0).toFixed(2);
+      const paymentsCount = realPays.length;
+      const lastPayDate = realPays.reduce((latest, p) => {
+        const d = String(p.payment_date || '');
+        return d > latest ? d : latest;
+      }, '');
+      return { totalPaidCash, totalCredited, totalWaived, paymentsCount, lastPayDate };
+    }
+
+    function getPaymentReceiptAmount(p) {
+      if (!p) return 0;
+      if (isWaiverPayment(p)) return 0;
+      if (p.type !== 'STUDENT_PAYMENT' && p.type !== 'OTHER_INCOME') return 0;
+      const amt = Math.max(0, Number(p.amount || 0));
+      if (p.receipt_amount !== null && p.receipt_amount !== undefined && p.receipt_amount !== '') {
+        const parsed = Number(p.receipt_amount);
+        if (!isNaN(parsed)) return +Math.max(0, Math.min(amt, parsed)).toFixed(2);
       }
+      const rType = String(p.receipt_type || '').trim();
+      const mType = rType.match(/ΜΕΡΙΚΗ\s+ΑΠΟΔΕΙΞΗ\s*\(\s*([0-9]+(?:[.,][0-9]+)?)\s*€?\s*\)/i);
+      if (mType) {
+        const val = Number(mType[1].replace(',', '.'));
+        if (!isNaN(val)) return +Math.max(0, Math.min(amt, val)).toFixed(2);
+      }
+      const mNote = String(p.notes || '').match(/\[ΑΠΟΔ:\s*([0-9]+(?:[.,][0-9]+)?)\s*€?\s*\]/i);
+      if (mNote) {
+        const val = Number(mNote[1].replace(',', '.'));
+        if (!isNaN(val)) return +Math.max(0, Math.min(amt, val)).toFixed(2);
+      }
+      if (rType === 'ΜΕ ΑΠΟΔΕΙΞΗ') return +amt.toFixed(2);
+      return 0;
+    }
+
+    function isPartialReceiptPayment(p) {
+      if (!p || isWaiverPayment(p) || (p.type !== 'STUDENT_PAYMENT' && p.type !== 'OTHER_INCOME')) return false;
+      const amt = Number(p.amount || 0);
+      const recAmt = getPaymentReceiptAmount(p);
+      return recAmt > 0 && recAmt < amt - 0.009;
+    }
+
+    function getPaymentNormalizedReceiptType(p) {
+      if (!p || p.type !== 'STUDENT_PAYMENT') return '';
+      if (isWaiverPayment(p)) return 'ΔΩΡΕΑΝ';
+      const amt = Number(p.amount || 0);
+      const recAmt = getPaymentReceiptAmount(p);
+      if (recAmt <= 0) return 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ';
+      if (recAmt < amt - 0.009) return 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ';
+      return 'ΜΕ ΑΠΟΔΕΙΞΗ';
+    }
+
+    function getPaymentReceiptLabel(p) {
+      if (!p || p.type !== 'STUDENT_PAYMENT') return '';
+      if (isWaiverPayment(p)) return 'ΔΩΡΕΑΝ / ΑΦΑΙΡΕΣΗ ΟΦΕΙΛΗΣ';
+      const amt = +Number(p.amount || 0).toFixed(2);
+      const recAmt = getPaymentReceiptAmount(p);
+      if (recAmt <= 0) return 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ';
+      if (recAmt < amt - 0.009) return `ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ (${recAmt}€ από ${amt}€)`;
+      return 'ΜΕ ΑΠΟΔΕΙΞΗ';
+    }
+
+    function getPaymentCleanNotes(p) {
+      return String(p?.notes || '')
+        .replace(/\s*\[ΑΠΟΔ:\s*[0-9]+(?:[.,][0-9]+)?\s*€?\s*\]\s*/ig, ' ')
+        .replace(/\s*\[ΔΩΡΕΑΝ\]\s*/ig, ' ')
+        .trim();
+    }
+
+    function calcCreditedBreakdown(studentId, amount, receiptType, receiptAmount = null, applyPartialDiscount = true) {
+      if (receiptType === 'ΜΕ ΑΠΟΔΕΙΞΗ') {
+        return { credited: +amount.toFixed(2), debtCovered: 0, kavaAdded: 0, isSplit: false, receiptPart: +amount.toFixed(2), cashPart: 0 };
+      }
+
       const st = students.find(s => s.id === studentId);
       const currentBal = st ? getStudentBalance(st) : 0;
       const debt = Math.max(0, currentBal);
+
+      if (receiptType === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ') {
+        const recPart = +Math.max(0, Math.min(amount, Number(receiptAmount || 0))).toFixed(2);
+        const cashPart = +Math.max(0, +(amount - recPart).toFixed(2)).toFixed(2);
+        if (!applyPartialDiscount || cashPart <= 0) {
+          return { credited: +amount.toFixed(2), debtCovered: 0, kavaAdded: 0, isSplit: false, receiptPart: recPart, cashPart };
+        }
+        const remDebt = Math.max(0, +(debt - recPart).toFixed(2));
+        const maxDiscountedCash = +(remDebt * 0.9).toFixed(2);
+        if (cashPart <= maxDiscountedCash) {
+          const cashCredited = +(cashPart / 0.9).toFixed(2);
+          return {
+            credited: +(recPart + cashCredited).toFixed(2),
+            debtCovered: cashCredited,
+            kavaAdded: 0,
+            isSplit: false,
+            receiptPart: recPart,
+            cashPart
+          };
+        } else {
+          const kavaAdded = +(cashPart - maxDiscountedCash).toFixed(2);
+          return {
+            credited: +(recPart + remDebt + kavaAdded).toFixed(2),
+            debtCovered: remDebt,
+            kavaAdded,
+            isSplit: remDebt > 0 && kavaAdded > 0,
+            receiptPart: recPart,
+            cashPart
+          };
+        }
+      }
+
       const maxDiscountedCash = +(debt * 0.9).toFixed(2);
 
       if (amount <= maxDiscountedCash) {
@@ -2625,7 +2763,9 @@
           credited: +(amount / 0.9).toFixed(2),
           debtCovered: +(amount / 0.9).toFixed(2),
           kavaAdded: 0,
-          isSplit: false
+          isSplit: false,
+          receiptPart: 0,
+          cashPart: +amount.toFixed(2)
         };
       } else {
         const kavaAdded = +(amount - maxDiscountedCash).toFixed(2);
@@ -2633,7 +2773,9 @@
           credited: +(debt + kavaAdded).toFixed(2),
           debtCovered: debt,
           kavaAdded,
-          isSplit: debt > 0 && kavaAdded > 0
+          isSplit: debt > 0 && kavaAdded > 0,
+          receiptPart: 0,
+          cashPart: +amount.toFixed(2)
         };
       }
     }
@@ -2661,8 +2803,8 @@
         .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
 
       const esodaApodeixi = +semPayments
-        .filter(p => p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΜΕ ΑΠΟΔΕΙΞΗ')
-        .reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+        .filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME')
+        .reduce((s, p) => s + getPaymentReceiptAmount(p), 0).toFixed(2);
 
       const leitourgikaExoda = +semPayments
         .filter(p => p.type === 'EXPENSE')
@@ -2753,6 +2895,7 @@
               <div class="flex items-center gap-2">
                 <h3 class="font-bold text-sm text-slate-900">Οικονομικά Αποτελέσματα & Στατιστικά Περιόδου</h3>
                 <button onclick="setTab('admin_guide')" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-800 border border-slate-200 transition">ℹ️ Πώς υπολογίζονται;</button>
+                <button onclick="openAccountantReport('admin_cash')" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-800 hover:bg-indigo-100 border border-indigo-200 transition">🧾 Για Λογίστρια</button>
               </div>
               <p class="text-[11px] text-slate-400">Χειμερινό 1/10–28/2 • Εαρινό 1/3–30/6 • Επαναληπτική 1/7–30/9</p>
             </div>
@@ -3947,7 +4090,8 @@
             const bal = getStudentBalance(s);
             const curHrsBal = getStudentBalanceCurrentHours(s);
             const prepaidPkgDebt = bal > 0 ? +Math.min(bal, Math.max(0, +(bal - curHrsBal).toFixed(2))).toFixed(2) : 0;
-            return { ...s, bal, prepaidPkgDebt };
+            const payStats = getStudentPaymentStats(s);
+            return { ...s, bal, prepaidPkgDebt, ...payStats };
           });
           const studentDebts = allWithBal.filter(s => s.bal > 0);
           const studentKavas = allWithBal.filter(s => s.bal < 0);
@@ -4029,10 +4173,12 @@
                         : `<button type="button" onclick="openEditStudentModal('${s.id}')" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-300 hover:bg-amber-100">+ Email</button>`}
                       ${s.prepaidPkgDebt > 0 ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">📦 Προπληρ. πακέτου: ${s.prepaidPkgDebt}€</span>` : ''}
                     </div>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Πληρωμένα διαχρονικά: <span class="font-semibold text-slate-700">${s.totalPaidCash}€</span>${s.totalWaived > 0 ? ` • Δωρεάν: ${s.totalWaived}€` : ''}</p>
                   </div>
-                  <div class="flex items-center gap-2 shrink-0">
+                  <div class="flex items-center gap-1.5 shrink-0">
                     <span class="font-extrabold text-amber-600 text-sm">${s.bal}€</span>
                     <button onclick="sendStudentDebtViber('${s.id}')" class="text-xs px-2 py-1.5 rounded-lg font-bold border border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100" title="Υπενθύμιση υπολοίπου στο Viber">💜</button>
+                    <button onclick="openPaymentModal('STUDENT_PAYMENT', '${s.id}', '', 'ΔΩΡΕΑΝ')" class="text-xs px-2 py-1.5 rounded-lg font-bold border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100" title="Δωρεάν ποσό / αφαίρεση από οφειλή">🎁</button>
                     <button onclick="openPaymentModal('STUDENT_PAYMENT', '${s.id}', ${s.bal})" class="text-xs bg-emerald-600 text-white px-2.5 py-1.5 rounded-lg font-semibold">+ Είσπραξη</button>
                   </div>
                 </div>`).join('') : '<p class="text-xs text-slate-400">Καμία εκκρεμής οφειλή φοιτητή.</p>'}
@@ -4131,7 +4277,11 @@
         else if (currentTab === 'admin_payments') {
           const filteredPayments = payments.filter(p => {
             if (!matchesPeriod(p, paymentFilterPeriod)) return false;
-            if (paymentFilterType !== 'ALL' && p.type !== paymentFilterType) return false;
+            if (paymentFilterType === 'WAIVER') {
+              if (!isWaiverPayment(p)) return false;
+            } else if (paymentFilterType !== 'ALL' && p.type !== paymentFilterType) {
+              return false;
+            }
             if (paymentFilterCat !== 'ALL') {
               if (p.type !== 'EXPENSE') return false;
               if (getPaymentExpenseCategory(p) !== paymentFilterCat) return false;
@@ -4147,8 +4297,9 @@
           ]));
 
           const actions = `
-            <div class="grid grid-cols-3 gap-2">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button onclick="openPaymentModal('STUDENT_PAYMENT')" class="bg-emerald-600 text-white py-2.5 px-2 rounded-xl font-bold text-xs">+ Είσπραξη</button>
+              <button onclick="openPaymentModal('STUDENT_PAYMENT', '', '', 'ΔΩΡΕΑΝ')" class="bg-indigo-600 text-white py-2.5 px-2 rounded-xl font-bold text-xs">🎁 Δωρεάν (Οφειλή)</button>
               <button onclick="openPaymentModal('TUTOR_PAYOUT')" class="bg-slate-800 text-white py-2.5 px-2 rounded-xl font-bold text-xs">- Καθηγητής</button>
               <button onclick="openPaymentModal('EXPENSE')" class="bg-red-800 text-white py-2.5 px-2 rounded-xl font-bold text-xs">- Έξοδο</button>
             </div>
@@ -4160,6 +4311,7 @@
                 <select onchange="paymentFilterType = this.value; if(this.value !== 'EXPENSE') paymentFilterCat = 'ALL'; render();" class="border border-slate-300 rounded-xl px-2.5 py-2 text-xs font-semibold bg-slate-50">
                   <option value="ALL" ${paymentFilterType === 'ALL' ? 'selected' : ''}>Όλες οι Κινήσεις</option>
                   <option value="STUDENT_PAYMENT" ${paymentFilterType === 'STUDENT_PAYMENT' ? 'selected' : ''}>Εισπράξεις Φοιτητών</option>
+                  <option value="WAIVER" ${paymentFilterType === 'WAIVER' ? 'selected' : ''}>🎁 Δωρεάν / Αφαιρέσεις Οφειλής</option>
                   <option value="TUTOR_PAYOUT" ${paymentFilterType === 'TUTOR_PAYOUT' ? 'selected' : ''}>Πληρωμές Καθηγητών</option>
                   <option value="EXPENSE" ${paymentFilterType === 'EXPENSE' ? 'selected' : ''}>Έξοδα</option>
                   <option value="OTHER_INCOME" ${paymentFilterType === 'OTHER_INCOME' ? 'selected' : ''}>Λοιπά Έσοδα</option>
@@ -4169,24 +4321,36 @@
                   ${allCatNames.map(c => `<option value="${c}" ${paymentFilterCat === c ? 'selected' : ''}>${c}</option>`).join('')}
                 </select>
               </div>
-              <div class="flex flex-wrap justify-between items-center text-xs px-1 text-slate-600">
+              <div class="flex flex-wrap justify-between items-center gap-2 text-xs px-1 text-slate-600">
                 <span>Εμφανίζονται: <strong>${filteredPayments.length}</strong> κινήσεις</span>
+                <button type="button" onclick="openAccountantReport('admin_payments')" class="px-3 py-1.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-[11px] font-bold shadow-sm active:scale-95 transition">
+                  🧾 Εκτύπωση για Λογίστρια (Έτος)
+                </button>
               </div>
             </div>`;
 
           const list = filteredPayments.map(p => {
+            const isWaiver = isWaiverPayment(p);
             const isIncome = p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME';
             const semTag = getRecordSemester(p);
             const expCat = p.type === 'EXPENSE' ? getPaymentExpenseCategory(p) : '';
+            const recAmtP = getPaymentReceiptAmount(p);
+            const isPartialRec = isPartialReceiptPayment(p);
+            const cleanNoteP = getPaymentCleanNotes(p);
             const label = p.type === 'STUDENT_PAYMENT'
-              ? `${p.students?.last_name || ''} ${p.students?.first_name || ''} (${p.receipt_type})`
+              ? `${p.students?.last_name || ''} ${p.students?.first_name || ''} (${getPaymentReceiptLabel(p)})`
               : p.type === 'TUTOR_PAYOUT'
                 ? `Πληρωμή: ${p.tutors?.short_name || ''}`
-                : (expCat || p.notes || 'Έξοδο');
+                : (expCat || cleanNoteP || 'Έξοδο');
             const subNote = p.type === 'EXPENSE'
-              ? (p.notes && p.notes !== expCat ? p.notes : '')
-              : (p.notes || '');
+              ? (cleanNoteP && cleanNoteP !== expCat ? cleanNoteP : '')
+              : cleanNoteP;
 
+            const partialBadge = isWaiver
+              ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-indigo-50 text-indigo-800 border-indigo-200">🎁 Δωρεάν (0€ ταμείο)</span>`
+              : (isPartialRec
+                  ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-amber-50 text-amber-900 border-amber-300">🧾 Απόδειξη: ${recAmtP}€ / ${p.amount}€</span>`
+                  : '');
             const invoiceToggle = p.type === 'EXPENSE'
               ? `<button onclick="toggleExpenseInvoice('${p.id}', ${!p.has_invoice})" class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${p.has_invoice ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-slate-50 text-slate-400 border-slate-200'}">
                    ${p.has_invoice ? '✓ Τιμολόγιο' : '+ Τιμολόγιο'}
@@ -4211,7 +4375,7 @@
                      ? `<button onclick="emailStudentReceipt('${p.id}', this)" class="text-[11px] font-bold text-emerald-700 underline">✉️ Αποστολή Email Απόδειξης</button>`
                      : (p.student_id ? `<button onclick="openEditStudentModal('${p.student_id}')" class="text-[11px] font-bold text-amber-800 underline">+ Email για αποστολή</button>` : '')}
                  </div>`
-              : (p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΜΕ ΑΠΟΔΕΙΞΗ'
+              : (p.type === 'STUDENT_PAYMENT' && recAmtP > 0
                   ? `<div class="mt-1">
                        <button onclick="openEditPaymentModal('${p.id}')" class="text-[10px] font-bold px-2 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100">
                          + 📎 Προσθήκη Απόδειξης
@@ -4225,6 +4389,7 @@
                   <div class="flex items-center gap-1.5 flex-wrap">
                     <span class="text-[11px] text-slate-400">${p.payment_date}</span>
                     ${renderSemesterBadge(semTag, 'xs')}
+                    ${partialBadge}
                     ${invoiceToggle}
                     ${paidByBadge}
                   </div>
@@ -4235,14 +4400,14 @@
                 </div>
                 <div class="text-right shrink-0 space-y-1 flex flex-col items-end">
                   <div class="flex items-center gap-2">
-                    <div class="font-extrabold text-sm ${isIncome ? 'text-emerald-600' : 'text-red-700'}">
-                      ${isIncome ? '+' : '-'}${p.amount}€
+                    <div class="font-extrabold text-sm ${isWaiver ? 'text-indigo-700' : (isIncome ? 'text-emerald-600' : 'text-red-700')}">
+                      ${isWaiver ? `🎁 -${p.credited_amount}€` : `${isIncome ? '+' : '-'}${p.amount}€`}
                     </div>
                     <button onclick="openEditPaymentModal('${p.id}')" class="px-2 py-1 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-bold text-slate-600 hover:bg-slate-100" title="Επεξεργασία κίνησης">✏️</button>
-                    ${p.type === 'EXPENSE' ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="Διαγραφή εξόδου">🗑️</button>` : ''}
+                    ${(p.type === 'EXPENSE' || isWaiver) ? `<button onclick="deleteExpense('${p.id}')" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-bold text-rose-700 hover:bg-rose-100" title="${isWaiver ? 'Διαγραφή δωρεάν πίστωσης' : 'Διαγραφή εξόδου'}">🗑️</button>` : ''}
                   </div>
                   ${paidByObj ? `<div class="text-[10px] font-semibold text-indigo-700">Εκτός ταμείου</div>` : ''}
-                  ${p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : ''}
+                  ${isWaiver ? `<div class="text-[10px] text-indigo-600">Αφαίρεση οφειλής</div>` : (p.credited_amount != p.amount ? `<div class="text-[10px] text-slate-400">Πίστωση: ${p.credited_amount}€</div>` : '')}
                 </div>
               </div>`;
           }).join('');
@@ -4489,6 +4654,7 @@
 
         else if (currentTab === 'admin_kpis') {
           const kpiData = computeKpisData(kpiPeriod);
+          const isInternalView = kpiAudience !== 'tutors';
           const periodLabel = kpiPeriod === 'ALL'
             ? 'Συνολικά (Όλα τα Εξάμηνα)'
             : kpiPeriod.startsWith('YEAR:')
@@ -4498,7 +4664,7 @@
           const tutorReqRows = kpiData.tutorTotalReqs.map((x, i) => `
             <tr class="border-b border-slate-100">
               <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
-              <td class="px-2 py-1.5 font-bold text-slate-800">${x.name}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
               <td class="px-2 py-1.5 text-right font-extrabold text-slate-900">${x.count}</td>
               <td class="px-2 py-1.5 text-right text-slate-600">${x.pct}%</td>
             </tr>`).join('');
@@ -4506,7 +4672,7 @@
           const tutorSatRows = kpiData.tutorSatisfied.map((x, i) => `
             <tr class="border-b border-slate-100">
               <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
-              <td class="px-2 py-1.5 font-bold text-slate-800">${x.name}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
               <td class="px-2 py-1.5 text-right font-extrabold text-emerald-700">${x.count}</td>
               <td class="px-2 py-1.5 text-right text-slate-600">${x.pct}%</td>
             </tr>`).join('');
@@ -4514,55 +4680,51 @@
           const tutorRateRows = kpiData.tutorSatRate.map((x, i) => `
             <tr class="border-b border-slate-100">
               <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
-              <td class="px-2 py-1.5 font-bold text-slate-800">${x.name}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
               <td class="px-2 py-1.5 text-right text-slate-600">${x.satisfied}/${x.total}</td>
               <td class="px-2 py-1.5 text-right font-extrabold ${Number(x.rate) >= 60 ? 'text-emerald-700' : 'text-amber-700'}">${x.rate}%</td>
             </tr>`).join('');
 
           const expRows = kpiData.expenseBreakdown.map(x => `
             <tr class="border-b border-slate-100">
-              <td class="px-2 py-1.5 font-bold text-slate-800">${x.category}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.category)}</td>
               <td class="px-2 py-1.5 text-right font-extrabold text-rose-700">${x.amount} €</td>
               <td class="px-2 py-1.5 text-right text-slate-600">${x.pct}%</td>
             </tr>`).join('');
 
-          container.innerHTML = `
-            <!-- Toolbar (No Print) -->
-            <div class="no-print bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-wrap items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-xs font-bold text-slate-700">Περίοδος KPIs:</span>
-                <select onchange="kpiPeriod = this.value; render();" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 outline-none">
-                  ${buildPeriodOptionsHtml(kpiPeriod, true)}
-                </select>
-              </div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <button onclick="window.print()" class="bg-red-800 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
-                  🖨️ Λήψη PDF Παρουσίασης
-                </button>
-                <button onclick="exportKpisExcel()" class="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
-                  📥 Εξαγωγή Excel (KPIs)
-                </button>
-              </div>
-            </div>
+          const tutorTurnoverRows = kpiData.tutorTurnover.map((x, i) => `
+            <tr class="border-b border-slate-100">
+              <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
+              <td class="px-2 py-1.5 text-right text-slate-600 whitespace-nowrap">${x.hours} ώ</td>
+              <td class="px-2 py-1.5 text-right font-extrabold text-slate-900 whitespace-nowrap">${x.turnover} €</td>
+              <td class="px-2 py-1.5 text-right text-rose-700 font-semibold whitespace-nowrap">${x.tutorCost} €</td>
+              <td class="px-2 py-1.5 text-right font-bold ${x.margin >= 0 ? 'text-emerald-700' : 'text-red-700'} whitespace-nowrap">${x.margin} €</td>
+              <td class="px-2 py-1.5 text-right text-slate-500">${x.pct}%</td>
+            </tr>`).join('');
 
-            <!-- Presentation Header Banner -->
-            <div class="kpi-card bg-red-800 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-              <div class="flex items-center gap-3">
-                <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-12 h-12 rounded-2xl object-contain bg-white p-1 shadow-sm" />
-                <div>
-                  <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">ΠΡΟΩΣΗ STEM — ΣΥΓΚΕΝΤΡΩΤΙΚΑ ΑΠΟΤΕΛΕΣΜΑΤΑ & KPIs</h2>
-                  <p class="text-xs text-red-100 mt-0.5">${periodLabel} • Ημερομηνία εξαγωγής: ${new Date().toISOString().slice(0, 10)}</p>
-                </div>
-              </div>
-              <div class="text-right">
-                <p class="text-[11px] text-red-200">Συνολικά Αιτήματα / Ικανοποίηση</p>
-                <p class="text-2xl font-extrabold">${kpiData.totalRequests} <span class="text-sm font-bold text-emerald-200">(${kpiData.overallSatRate}% ικανοπ.)</span></p>
-              </div>
-            </div>
+          const instTurnoverRows = kpiData.instTurnover.map((x, i) => `
+            <tr class="border-b border-slate-100">
+              <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
+              <td class="px-2 py-1.5 text-right text-slate-600 whitespace-nowrap">${x.hours} ώ</td>
+              <td class="px-2 py-1.5 text-right font-extrabold text-indigo-800 whitespace-nowrap">${x.turnover} €</td>
+              <td class="px-2 py-1.5 text-right text-slate-500">${x.pct}%</td>
+            </tr>`).join('');
 
-            <!-- 1. Οικονομικοί Δείκτες, Κόστος & Έξοδα -->
+          const deptTurnoverRows = kpiData.deptTurnover.map((x, i) => `
+            <tr class="border-b border-slate-100">
+              <td class="px-2 py-1.5 text-slate-400 font-semibold">${i + 1}</td>
+              <td class="px-2 py-1.5 font-bold text-slate-800">${escHtml(x.name)}</td>
+              <td class="px-2 py-1.5 text-right text-slate-600 whitespace-nowrap">${x.hours} ώ</td>
+              <td class="px-2 py-1.5 text-right font-extrabold text-emerald-800 whitespace-nowrap">${x.turnover} €</td>
+              <td class="px-2 py-1.5 text-right text-slate-500">${x.pct}%</td>
+            </tr>`).join('');
+
+          const internalOnlySections = isInternalView ? `
+            <!-- 1. Οικονομικοί Δείκτες — Τζίροι, Έξοδα & Πρόβλεψη -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-              <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">1. Οικονομικοί Δείκτες, Κόστος & Αποδοτικότητα</h3>
+              <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">1. Οικονομικοί Δείκτες — Τζίρος, Έξοδα & Αποδοτικότητα</h3>
               <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
                   <p class="text-[11px] text-slate-500 font-semibold">Τζίρος Περιόδου</p>
@@ -4606,6 +4768,12 @@
                 </div>
               </div>
 
+              <!-- Γράφημα Σύγκρισης Τζίρου, Εξόδων & Καθαρού Αποτελέσματος -->
+              <div class="pt-2 border-t border-slate-100">
+                <p class="text-xs font-bold text-slate-700 mb-2">Σύγκριση Τζίρου, Εισπράξεων, Εξόδων &amp; Καθαρού Αποτελέσματος (€)</p>
+                <div class="h-56"><canvas id="kpiChartFinOverview"></canvas></div>
+              </div>
+
               <!-- Πρόβλεψη βάσει Αναμενόμενων Ωρών -->
               <div class="pt-3 mt-2 border-t border-slate-100 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4639,12 +4807,12 @@
 
             <!-- 2. Ανάλυση Εξόδων & Κόστους ανά Κατηγορία -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-              <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">2. Ανάλυση Εξόδων & Αμοιβών ανά Κατηγορία</h3>
+              <h3 class="font-extrabold text-sm text-red-800 uppercase tracking-wide">2. Ανάλυση Εξόδων &amp; Αμοιβών ανά Κατηγορία (Σύνολο: ${kpiData.fin.totalCost} €)</h3>
               <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
                 <div class="h-64"><canvas id="kpiChartExpenses"></canvas></div>
-                <div class="overflow-x-auto">
+                <div class="overflow-x-auto max-h-64 overflow-y-auto">
                   <table class="w-full text-left text-xs border-collapse">
-                    <thead class="bg-slate-800 text-white text-[10px] uppercase">
+                    <thead class="bg-slate-800 text-white text-[10px] uppercase sticky top-0">
                       <tr>
                         <th class="px-2 py-2">Κατηγορία</th>
                         <th class="px-2 py-2 text-right">Ποσό (€)</th>
@@ -4659,9 +4827,161 @@
               </div>
             </div>
 
-            <!-- 3. Συνολικός Αριθμός Αιτημάτων ανά Καθηγητή -->
+            <!-- 3. Τζίρος ανά Καθηγητή -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">3. Συνολικός Αριθμός Αιτημάτων ανά Καθηγητή (Σύνολο: ${kpiData.totalRequests})</h3>
+              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">3. Τζίρος &amp; Συνεισφορά ανά Καθηγητή (Σύνολο Τζίρου: ${kpiData.fin.turnover} €)</h3>
+              <div class="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
+                <div class="lg:col-span-2 h-72"><canvas id="kpiChartTutorTurnover"></canvas></div>
+                <div class="lg:col-span-3 overflow-x-auto max-h-72 overflow-y-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-slate-800 text-white text-[10px] uppercase sticky top-0">
+                      <tr>
+                        <th class="px-2 py-1.5">#</th>
+                        <th class="px-2 py-1.5">Καθηγητής</th>
+                        <th class="px-2 py-1.5 text-right">Ώρες</th>
+                        <th class="px-2 py-1.5 text-right">Τζίρος</th>
+                        <th class="px-2 py-1.5 text-right">Αμοιβή</th>
+                        <th class="px-2 py-1.5 text-right">Μικτό</th>
+                        <th class="px-2 py-1.5 text-right">% Τζίρ.</th>
+                      </tr>
+                    </thead>
+                    <tbody>${tutorTurnoverRows || '<tr><td colspan="7" class="text-center text-slate-400 py-4">Χωρίς δεδομένα τζίρου στην περίοδο.</td></tr>'}</tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Τζίρος ανά Ίδρυμα (Σχολή) & Τμήμα -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                <h3 class="font-extrabold text-sm text-indigo-900 uppercase tracking-wide">4. Τζίρος ανά Ίδρυμα (Σχολή)</h3>
+                <div class="h-64"><canvas id="kpiChartInstTurnover"></canvas></div>
+                <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-indigo-900 text-white text-[10px] uppercase sticky top-0">
+                      <tr>
+                        <th class="px-2 py-1.5">#</th>
+                        <th class="px-2 py-1.5">Ίδρυμα</th>
+                        <th class="px-2 py-1.5 text-right">Ώρες</th>
+                        <th class="px-2 py-1.5 text-right">Τζίρος</th>
+                        <th class="px-2 py-1.5 text-right">%</th>
+                      </tr>
+                    </thead>
+                    <tbody>${instTurnoverRows || '<tr><td colspan="5" class="text-center text-slate-400 py-4">Χωρίς δεδομένα</td></tr>'}</tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                <h3 class="font-extrabold text-sm text-emerald-900 uppercase tracking-wide">5. Τζίρος ανά Τμήμα</h3>
+                <div class="h-64"><canvas id="kpiChartDeptTurnover"></canvas></div>
+                <div class="overflow-x-auto max-h-60 overflow-y-auto">
+                  <table class="w-full text-left text-xs border-collapse">
+                    <thead class="bg-emerald-800 text-white text-[10px] uppercase sticky top-0">
+                      <tr>
+                        <th class="px-2 py-1.5">#</th>
+                        <th class="px-2 py-1.5">Τμήμα (Ίδρυμα)</th>
+                        <th class="px-2 py-1.5 text-right">Ώρες</th>
+                        <th class="px-2 py-1.5 text-right">Τζίρος</th>
+                        <th class="px-2 py-1.5 text-right">%</th>
+                      </tr>
+                    </thead>
+                    <tbody>${deptTurnoverRows || '<tr><td colspan="5" class="text-center text-slate-400 py-4">Χωρίς δεδομένα</td></tr>'}</tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-2">
+              <div class="h-px flex-1 bg-slate-300"></div>
+              <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">Λειτουργικά &amp; Ακαδημαϊκά KPIs (Κοινά με Παρουσίαση Καθηγητών)</span>
+              <div class="h-px flex-1 bg-slate-300"></div>
+            </div>` : `
+            <!-- Συνοπτικοί Δείκτες Ομάδας (Χωρίς Οικονομικά) -->
+            <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+              <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">1. Συνοπτικοί Δείκτες Περιόδου</h3>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                  <p class="text-[11px] text-slate-500 font-semibold">Συνολικά Αιτήματα</p>
+                  <p class="text-xl font-extrabold text-slate-900 mt-0.5">${kpiData.totalRequests}</p>
+                  <p class="text-[10px] text-slate-500">Μοναδικοί φοιτητές: ${kpiData.uniqueStudents}</p>
+                </div>
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+                  <p class="text-[11px] text-emerald-900 font-semibold">Ικανοποιηθέντα Αιτήματα</p>
+                  <p class="text-xl font-extrabold text-emerald-700 mt-0.5">${kpiData.totalSatisfied}</p>
+                  <p class="text-[10px] text-emerald-800/80">OK + Ολοκληρωμένα</p>
+                </div>
+                <div class="bg-blue-50/70 border border-blue-200 rounded-xl p-3">
+                  <p class="text-[11px] text-blue-900 font-semibold">Ποσοστό Ικανοποίησης</p>
+                  <p class="text-xl font-extrabold text-blue-800 mt-0.5">${kpiData.overallSatRate}%</p>
+                  <p class="text-[10px] text-blue-700/80">Επί του συνόλου αιτημάτων</p>
+                </div>
+                <div class="bg-indigo-50/60 border border-indigo-200 rounded-xl p-3">
+                  <p class="text-[11px] text-indigo-900 font-semibold">Συνολικές Ώρες Μαθημάτων</p>
+                  <p class="text-xl font-extrabold text-indigo-800 mt-0.5">${kpiData.fin.totalHours} ώρ.</p>
+                  <p class="text-[10px] text-indigo-700/80">Πραγματοποιημένες ώρες</p>
+                </div>
+              </div>
+            </div>`;
+
+          const secStart = isInternalView ? 6 : 2;
+
+          container.innerHTML = `
+            <!-- Toolbar (No Print) -->
+            <div class="no-print bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="text-xs font-bold text-slate-700">Περίοδος KPIs:</span>
+                  <select onchange="kpiPeriod = this.value; render();" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 bg-slate-50 outline-none">
+                    ${buildPeriodOptionsHtml(kpiPeriod, true)}
+                  </select>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <button onclick="window.print()" class="bg-red-800 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+                    🖨️ Λήψη PDF (${isInternalView ? 'Διοίκηση' : 'Καθηγητές'})
+                  </button>
+                  <button onclick="exportKpisExcel()" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+                    📥 Excel (${isInternalView ? 'Διοίκηση' : 'Καθηγητές'})
+                  </button>
+                </div>
+              </div>
+
+              <!-- Διαχωρισμός Προβολής: Μεταξύ μας vs Για Καθηγητές -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onclick="kpiAudience = 'internal'; render();" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-2 ${isInternalView ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'}">
+                  <span>🔒 Μεταξύ μας (Διοίκηση)</span>
+                  <span class="text-[10px] font-semibold ${isInternalView ? 'text-slate-300' : 'text-slate-400'}">Τζίροι, Έξοδα, Κέρδη &amp; Λειτουργικά</span>
+                </button>
+                <button type="button" onclick="kpiAudience = 'tutors'; render();" class="py-2.5 px-3 rounded-xl text-xs font-extrabold border transition flex items-center justify-center gap-2 ${!isInternalView ? 'bg-emerald-700 text-white border-emerald-700 shadow-sm' : 'bg-emerald-50/50 text-emerald-800 border-emerald-200 hover:bg-emerald-50'}">
+                  <span>👨‍🏫 Για Καθηγητές (Παρουσίαση)</span>
+                  <span class="text-[10px] font-semibold ${!isInternalView ? 'text-emerald-100' : 'text-emerald-600'}">Μόνο Αιτήματα, Ικανοποίηση &amp; Σχολές</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Presentation Header Banner -->
+            <div class="kpi-card ${isInternalView ? 'bg-red-800' : 'bg-emerald-800'} text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+              <div class="flex items-center gap-3">
+                <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-12 h-12 rounded-2xl object-contain bg-white p-1 shadow-sm" />
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">${isInternalView ? 'ΠΡΟΩΣΗ — ΕΣΩΤΕΡΙΚΑ KPIs & ΟΙΚΟΝΟΜΙΚΑ' : 'ΠΡΟΩΣΗ — ΣΥΓΚΕΝΤΡΩΤΙΚΑ ΑΠΟΤΕΛΕΣΜΑΤΑ ΟΜΑΔΑΣ'}</h2>
+                    <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-full ${isInternalView ? 'bg-red-950/60 text-amber-300 border border-red-700' : 'bg-emerald-950/50 text-emerald-100 border border-emerald-600'}">${isInternalView ? '🔒 ΔΙΟΙΚΗΣΗ' : '👨‍🏫 ΚΑΘΗΓΗΤΕΣ'}</span>
+                  </div>
+                  <p class="text-xs ${isInternalView ? 'text-red-100' : 'text-emerald-100'} mt-0.5">${periodLabel} • Ημερομηνία εξαγωγής: ${new Date().toISOString().slice(0, 10)}</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <p class="text-[11px] ${isInternalView ? 'text-red-200' : 'text-emerald-200'}">Συνολικά Αιτήματα / Ικανοποίηση</p>
+                <p class="text-2xl font-extrabold">${kpiData.totalRequests} <span class="text-sm font-bold text-emerald-200">(${kpiData.overallSatRate}% ικανοπ.)</span></p>
+              </div>
+            </div>
+
+            ${internalOnlySections}
+
+            <!-- Συνολικός Αριθμός Αιτημάτων ανά Καθηγητή -->
+            <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">${secStart}. Συνολικός Αριθμός Αιτημάτων ανά Καθηγητή (Σύνολο: ${kpiData.totalRequests})</h3>
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                 <div class="lg:col-span-2 h-72"><canvas id="kpiChartTutorTotal"></canvas></div>
                 <div class="overflow-x-auto max-h-72 overflow-y-auto">
@@ -4675,9 +4995,9 @@
               </div>
             </div>
 
-            <!-- 4. Ικανοποιηθέντα Αιτήματα ανά Καθηγητή -->
+            <!-- Ικανοποιηθέντα Αιτήματα ανά Καθηγητή -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-              <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">4. Ικανοποιηθέντα Αιτήματα ανά Καθηγητή (OK + Ολοκληρωμένα: ${kpiData.totalSatisfied})</h3>
+              <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">${secStart + 1}. Ικανοποιηθέντα Αιτήματα ανά Καθηγητή (OK + Ολοκληρωμένα: ${kpiData.totalSatisfied})</h3>
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                 <div class="lg:col-span-2 h-72"><canvas id="kpiChartTutorSat"></canvas></div>
                 <div class="overflow-x-auto max-h-72 overflow-y-auto">
@@ -4691,9 +5011,9 @@
               </div>
             </div>
 
-            <!-- 5. Ποσοστό Ικανοποίησης Αιτημάτων ανά Καθηγητή -->
+            <!-- Ποσοστό Ικανοποίησης Αιτημάτων ανά Καθηγητή -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-              <h3 class="font-extrabold text-sm text-blue-900 uppercase tracking-wide">5. Ποσοστό Ικανοποίησης Αιτημάτων ανά Καθηγητή (%)</h3>
+              <h3 class="font-extrabold text-sm text-blue-900 uppercase tracking-wide">${secStart + 2}. Ποσοστό Ικανοποίησης Αιτημάτων ανά Καθηγητή (%)</h3>
               <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
                 <div class="lg:col-span-2 h-72"><canvas id="kpiChartTutorRate"></canvas></div>
                 <div class="overflow-x-auto max-h-72 overflow-y-auto">
@@ -4707,32 +5027,32 @@
               </div>
             </div>
 
-            <!-- 6. Κατάσταση Αιτημάτων & Πηγές Προέλευσης -->
+            <!-- Κατάσταση Αιτημάτων & Πηγές Προέλευσης -->
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
-                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">6. Κατάσταση Αιτημάτων</h3>
+                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">${secStart + 3}. Κατάσταση Αιτημάτων</h3>
                 <div class="h-64"><canvas id="kpiChartStatus"></canvas></div>
               </div>
               <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
-                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">7. Πηγές Προέλευσης (Πώς μας βρήκαν)</h3>
+                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">${secStart + 4}. Πηγές Προέλευσης (Πώς μας βρήκαν)</h3>
                 <div class="h-64"><canvas id="kpiChartReferral"></canvas></div>
               </div>
             </div>
 
-            <!-- 7. Φοιτητές / Αιτήματα ανά Ίδρυμα -->
+            <!-- Φοιτητές / Αιτήματα ανά Ίδρυμα -->
             <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
-              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">8. Αιτήματα ανά Ίδρυμα</h3>
+              <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">${secStart + 5}. Αιτήματα ανά Ίδρυμα</h3>
               <div class="h-72"><canvas id="kpiChartInst"></canvas></div>
             </div>
 
-            <!-- 8. Αιτήματα ανά Σχολή & Ικανοποιηθέντα ανά Σχολή -->
+            <!-- Αιτήματα ανά Σχολή & Ικανοποιηθέντα ανά Σχολή -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
-                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">9. Αιτήματα ανά Σχολή</h3>
+                <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">${secStart + 6}. Αιτήματα ανά Σχολή / Τμήμα</h3>
                 <div class="h-72"><canvas id="kpiChartDept"></canvas></div>
               </div>
               <div class="kpi-card bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2">
-                <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">10. Ικανοποιηθέντα Αιτήματα ανά Σχολή</h3>
+                <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">${secStart + 7}. Ικανοποιηθέντα Αιτήματα ανά Σχολή / Τμήμα</h3>
                 <div class="h-72"><canvas id="kpiChartDeptSat"></canvas></div>
               </div>
             </div>`;
@@ -5085,6 +5405,10 @@
         else if (currentTab === 'admin_tasks') {
           renderAdminTasksTab(container);
         }
+
+        else if (currentTab === 'admin_accountant') {
+          renderAccountantReportTab(container);
+        }
       }
     }
 
@@ -5265,6 +5589,7 @@
       listEl.innerHTML = shown.map(s => {
         const stLogs = logs.filter(l => l.student_id === s.id);
         const totalHrs = stLogs.reduce((sum, l) => sum + Number(l.hours || 0), 0);
+        const payStats = getStudentPaymentStats(s);
 
         let badgeClass = 'bg-emerald-50 text-emerald-700';
         let badgeText = 'Εξοφλημένος';
@@ -5292,6 +5617,7 @@
                     : `<button type="button" onclick="openEditStudentModal('${s.id}')" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300">⚠️ Χωρίς email — + Προσθήκη</button>`}
                 </div>
                 ${s.address ? `<p class="text-[11px] text-slate-500 mt-0.5 break-words">📍 ${escHtml(s.address)}</p>` : ''}
+                <p class="text-[11px] text-slate-500 mt-1">Πληρωμένα διαχρονικά: <span class="font-semibold text-slate-700">${payStats.totalPaidCash}€</span>${payStats.totalWaived > 0 ? ` • Δωρεάν: ${payStats.totalWaived}€` : ''}</p>
               </div>
               <span class="text-xs font-bold px-2.5 py-1 rounded-full shrink-0 ${badgeClass}">
                 ${badgeText}
@@ -5305,6 +5631,7 @@
                 ✏️ Στοιχεία
               </button>
               ${s.bal > 0 ? `<button onclick="sendStudentDebtViber('${s.id}')" class="px-3 py-2 rounded-xl text-xs font-bold border border-purple-300 bg-purple-50 text-purple-800 hover:bg-purple-100" title="Υπενθύμιση υπολοίπου στο Viber">💜</button>` : ''}
+              ${s.bal > 0 ? `<button onclick="openPaymentModal('STUDENT_PAYMENT', '${s.id}', '', 'ΔΩΡΕΑΝ')" class="px-3 py-2 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50 text-indigo-800 hover:bg-indigo-100" title="Δωρεάν ποσό / αφαίρεση από οφειλή">🎁 Δωρεάν</button>` : ''}
               ${s.bal > 0 ? `<button onclick="openPaymentModal('STUDENT_PAYMENT', '${s.id}', ${s.bal})" class="px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-600 text-white">+ Είσπραξη</button>` : ''}
             </div>
           </div>`;
@@ -5549,7 +5876,11 @@ ${sig}`;
           s.email
             ? `<a href="mailto:${encodeURIComponent(s.email)}" class="text-blue-700 underline break-all">✉️ ${escHtml(s.email)}</a>`
             : `<button type="button" onclick="openEditStudentModal('${s.id}')" class="px-1.5 py-0.5 rounded bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-bold">+ Email</button>`,
-          `<button type="button" onclick="openEditStudentModal('${s.id}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-bold">✏️ Στοιχεία</button>`
+          `<button type="button" onclick="openEditStudentModal('${s.id}')" class="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 text-[10px] font-bold">✏️ Στοιχεία</button>`,
+          (() => {
+            const ps = getStudentPaymentStats(s);
+            return `<span class="text-[11px] text-slate-500">Πληρωμένα διαχρονικά: <strong class="text-slate-700">${ps.totalPaidCash}€</strong>${ps.totalWaived > 0 ? ` • Δωρεάν: ${ps.totalWaived}€` : ''}</span>`;
+          })()
         ].filter(Boolean).join('');
       }
 
@@ -5722,9 +6053,11 @@ ${sig}`;
         stPayments.forEach(p => {
           const amt = +Number(p.amount || 0).toFixed(2);
           const cred = +Number(p.credited_amount || 0).toFixed(2);
-          const payStr = amt !== cred
-            ? `Πληρωμή: ${fmtAmt(amt)}€ (πίστωση: ${fmtAmt(cred)}€)`
-            : `Πίστωση: ${fmtAmt(cred)}€`;
+          const payStr = isWaiverPayment(p)
+            ? `Δωρεάν / Αφαίρεση οφειλής: -${fmtAmt(cred)}€`
+            : (amt !== cred
+                ? `Πληρωμή: ${fmtAmt(amt)}€ (πίστωση: ${fmtAmt(cred)}€)`
+                : `Πίστωση: ${fmtAmt(cred)}€`);
           lines.push(`• ${formatGrShortDate(p.payment_date)} | ${payStr}`);
         });
       }
@@ -8192,7 +8525,7 @@ Please consider the environment before printing this email.`;
         list.map(t => `<option value="${t.id}" ${t.id === selectedId ? 'selected' : ''}>👤 ${t.short_name} (προσωπικά → υπόλοιπο σε εμάς)</option>`).join('');
     }
 
-    function openPaymentModal(type, entityId = '', defaultAmount = '') {
+    function openPaymentModal(type, entityId = '', defaultAmount = '', defaultReceiptType = 'ΜΕ ΑΠΟΔΕΙΞΗ') {
       document.getElementById('pmEditId').value = '';
       document.getElementById('pmExistingReceiptUrl').value = '';
       const exRecEl = document.getElementById('pmExistingReceiptInfo');
@@ -8203,6 +8536,8 @@ Please consider the environment before printing this email.`;
       document.getElementById('pmAmount').value = defaultAmount;
       document.getElementById('pmNotes').value = '';
       document.getElementById('pmHasInvoice').checked = false;
+      const amtLbl = document.getElementById('pmAmountLabel');
+      if (amtLbl) amtLbl.textContent = 'Ποσό Ταμείου (€)';
       const fileInp = document.getElementById('pmReceiptFile');
       if (fileInp) fileInp.value = '';
 
@@ -8229,8 +8564,12 @@ Please consider the environment before printing this email.`;
       }
 
       if (type === 'STUDENT_PAYMENT') {
-        document.getElementById('pmTitle').textContent = 'Είσπραξη από Φοιτητή';
+        const isWaivInit = defaultReceiptType === 'ΔΩΡΕΑΝ';
+        document.getElementById('pmTitle').textContent = isWaivInit ? '🎁 Δωρεάν Ποσό / Αφαίρεση από Οφειλή' : 'Είσπραξη από Φοιτητή';
         document.getElementById('pmStudentSelect').innerHTML = students.map(s => `<option value="${s.id}" ${s.id === entityId ? 'selected' : ''}>${s.last_name} ${s.first_name}</option>`).join('');
+        document.getElementById('pmReceipt').value = defaultReceiptType || 'ΜΕ ΑΠΟΔΕΙΞΗ';
+        if (document.getElementById('pmReceiptAmount')) document.getElementById('pmReceiptAmount').value = '';
+        if (document.getElementById('pmPartialApplyDiscount')) document.getElementById('pmPartialApplyDiscount').checked = true;
         updateCreditPreview();
       } else if (type === 'TUTOR_PAYOUT') {
         document.getElementById('pmTitle').textContent = 'Πληρωμή Καθηγητή';
@@ -8243,18 +8582,68 @@ Please consider the environment before printing this email.`;
     }
 
     function updateCreditPreview() {
+      const type = document.getElementById('pmType').value;
+      if (type !== 'STUDENT_PAYMENT') return;
       const amt = Number(document.getElementById('pmAmount').value || 0);
       const rec = document.getElementById('pmReceipt').value;
       const studentId = document.getElementById('pmStudentSelect').value;
       const previewEl = document.getElementById('pmCreditPreview');
       const fileWrap = document.getElementById('pmReceiptFileWrap');
+      const partialWrap = document.getElementById('pmPartialReceiptWrap');
+      const recAmtInp = document.getElementById('pmReceiptAmount');
+      const noRecLbl = document.getElementById('pmPartialNoReceiptLabel');
+      const amtLbl = document.getElementById('pmAmountLabel');
+      const titleEl = document.getElementById('pmTitle');
+      const editId = document.getElementById('pmEditId').value;
+      const applyPartialDisc = document.getElementById('pmPartialApplyDiscount')?.checked !== false;
 
+      const isPartial = rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ';
+      const isWaiver = rec === 'ΔΩΡΕΑΝ';
+      if (amtLbl) amtLbl.textContent = isWaiver ? 'Ποσό Δωρεάν / Αφαίρεσης (€)' : 'Ποσό Ταμείου (€)';
+      if (titleEl && !editId) {
+        titleEl.textContent = isWaiver ? '🎁 Δωρεάν Ποσό / Αφαίρεση από Οφειλή' : 'Είσπραξη από Φοιτητή';
+      }
+      if (partialWrap) partialWrap.classList.toggle('hidden', !isPartial);
       if (fileWrap) {
-        fileWrap.classList.toggle('hidden', rec !== 'ΜΕ ΑΠΟΔΕΙΞΗ');
+        fileWrap.classList.toggle('hidden', rec !== 'ΜΕ ΑΠΟΔΕΙΞΗ' && !isPartial);
+      }
+
+      if (isWaiver) {
+        const st = students.find(s => s.id === studentId);
+        const curBal = st ? getStudentBalance(st) : 0;
+        if (!amt || amt <= 0) {
+          previewEl.innerHTML = `<span class="text-indigo-700">Τρέχουσα οφειλή φοιτητή: <strong>${curBal}€</strong>. Βάλε το ποσό που κάνουμε δωρεάν (0€ στο Ταμείο).</span>`;
+          return;
+        }
+        const newBal = +(curBal - amt).toFixed(2);
+        previewEl.innerHTML = `<span class="text-indigo-800">🎁 Αφαίρεση <strong>${amt.toFixed(2)} €</strong> από την οφειλή (0€ στο Ταμείο &amp; στα Έσοδα). ${!editId ? `Νέο υπόλοιπο: <strong>${newBal}€</strong>` : ''}</span>`;
+        return;
       }
 
       if (!amt || amt <= 0) {
         previewEl.textContent = '';
+        if (noRecLbl) noRecLbl.textContent = '';
+        return;
+      }
+
+      const rawRecAmt = Number(recAmtInp?.value || 0);
+      if (isPartial) {
+        if (rawRecAmt <= 0 || rawRecAmt > amt) {
+          if (noRecLbl) noRecLbl.textContent = rawRecAmt > amt ? '⚠️ Μεγαλύτερο από το συνολικό ποσό' : '';
+          previewEl.innerHTML = `<span class="text-amber-700">Συμπλήρωσε το ποσό για το οποίο κόπηκε απόδειξη (μεταξύ 0,01€ και ${amt.toFixed(2)}€).</span>`;
+          return;
+        }
+        const remCash = +(amt - rawRecAmt).toFixed(2);
+        if (noRecLbl) noRecLbl.textContent = `Χωρίς απόδειξη: ${remCash.toFixed(2)}€`;
+        const res = calcCreditedBreakdown(studentId, amt, rec, rawRecAmt, applyPartialDisc);
+        if (applyPartialDisc && remCash > 0) {
+          const discPartTxt = res.isSplit
+            ? `οφειλή ${res.debtCovered.toFixed(2)}€ + κάβα ${res.kavaAdded.toFixed(2)}€`
+            : (res.debtCovered > 0 ? `+10% στην οφειλή` : `χωρίς τρέχουσα οφειλή, 1:1`);
+          previewEl.innerHTML = `Απόδειξη: <strong>${rawRecAmt.toFixed(2)}€</strong> + Χωρίς απόδειξη: <strong>${remCash.toFixed(2)}€</strong> (${discPartTxt}) → <strong>Πίστωση: ${res.credited.toFixed(2)}€</strong>`;
+        } else {
+          previewEl.innerHTML = `Απόδειξη: <strong>${rawRecAmt.toFixed(2)}€</strong> + Χωρίς απόδειξη: <strong>${remCash.toFixed(2)}€</strong> (0% έκπτωση) → <strong>Πίστωση: ${res.credited.toFixed(2)}€</strong>`;
+        }
         return;
       }
 
@@ -8275,9 +8664,12 @@ Please consider the environment before printing this email.`;
       document.getElementById('pmEditId').value = p.id;
       document.getElementById('pmType').value = p.type;
       document.getElementById('pmExistingReceiptUrl').value = p.receipt_url || '';
+      const isWaiverEdit = isWaiverPayment(p);
       document.getElementById('pmDate').value = p.payment_date || new Date().toISOString().split('T')[0];
-      document.getElementById('pmAmount').value = p.amount || '';
+      document.getElementById('pmAmount').value = isWaiverEdit ? (p.credited_amount || '') : (p.amount || '');
       document.getElementById('pmHasInvoice').checked = Boolean(p.has_invoice);
+      const amtLblEdit = document.getElementById('pmAmountLabel');
+      if (amtLblEdit) amtLblEdit.textContent = isWaiverEdit ? 'Ποσό Δωρεάν / Αφαίρεσης (€)' : 'Ποσό Ταμείου (€)';
 
       const fileInp = document.getElementById('pmReceiptFile');
       if (fileInp) fileInp.value = '';
@@ -8313,14 +8705,23 @@ Please consider the environment before printing this email.`;
         else if (cleanNote === curCat) cleanNote = '';
         document.getElementById('pmNotes').value = cleanNote;
       } else {
-        document.getElementById('pmNotes').value = p.notes || '';
+        document.getElementById('pmNotes').value = getPaymentCleanNotes(p);
       }
 
       const exRecEl = document.getElementById('pmExistingReceiptInfo');
       if (isStudent) {
-        document.getElementById('pmTitle').textContent = 'Επεξεργασία Είσπραξης / Απόδειξης';
+        document.getElementById('pmTitle').textContent = isWaiverEdit ? 'Επεξεργασία Δωρεάν Ποσού (Οφειλή)' : 'Επεξεργασία Είσπραξης / Απόδειξης';
         document.getElementById('pmStudentSelect').innerHTML = students.map(s => `<option value="${s.id}" ${s.id === p.student_id ? 'selected' : ''}>${s.last_name} ${s.first_name}</option>`).join('');
-        document.getElementById('pmReceipt').value = p.receipt_type || 'ΜΕ ΑΠΟΔΕΙΞΗ';
+        const normRec = getPaymentNormalizedReceiptType(p);
+        document.getElementById('pmReceipt').value = normRec || 'ΜΕ ΑΠΟΔΕΙΞΗ';
+        if (document.getElementById('pmReceiptAmount')) {
+          document.getElementById('pmReceiptAmount').value = normRec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ' ? getPaymentReceiptAmount(p) : '';
+        }
+        if (document.getElementById('pmPartialApplyDiscount')) {
+          document.getElementById('pmPartialApplyDiscount').checked = normRec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ'
+            ? (Number(p.credited_amount || 0) > Number(p.amount || 0) + 0.01)
+            : true;
+        }
         if (p.receipt_url && exRecEl) {
           exRecEl.innerHTML = `✓ Υπάρχει ήδη αρχείο: <a href="${p.receipt_url}" target="_blank" class="underline font-bold">Προβολή Απόδειξης</a> <span class="text-[10px] text-slate-500">(επίλεξε νέο αρχείο για αντικατάσταση)</span>`;
           exRecEl.classList.remove('hidden');
@@ -8348,15 +8749,42 @@ Please consider the environment before printing this email.`;
 
       const payDate = document.getElementById('pmDate').value;
       const semLabel = document.getElementById('pmSemester').value || inferSemesterFromDate(payDate);
-      const rec = document.getElementById('pmReceipt').value;
+      let rec = document.getElementById('pmReceipt').value;
       const studentId = type === 'STUDENT_PAYMENT' ? document.getElementById('pmStudentSelect').value : null;
+      const applyPartialDisc = document.getElementById('pmPartialApplyDiscount')?.checked !== false;
+
+      const isWaiverSave = type === 'STUDENT_PAYMENT' && rec === 'ΔΩΡΕΑΝ';
+      let receiptAmt = null;
+      if (type === 'STUDENT_PAYMENT') {
+        if (isWaiverSave) {
+          receiptAmt = 0;
+        } else if (rec === 'ΜΕ ΑΠΟΔΕΙΞΗ') {
+          receiptAmt = +amount.toFixed(2);
+        } else if (rec === 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ') {
+          receiptAmt = 0;
+        } else if (rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ') {
+          const rawRecAmt = Number(document.getElementById('pmReceiptAmount')?.value || 0);
+          if (!rawRecAmt || rawRecAmt <= 0 || rawRecAmt > amount + 0.001) {
+            alert(`Συμπλήρωσε έγκυρο ποσό απόδειξης (μεταξύ 0,01€ και ${amount.toFixed(2)}€).`);
+            return;
+          }
+          if (Math.abs(rawRecAmt - amount) < 0.009) {
+            rec = 'ΜΕ ΑΠΟΔΕΙΞΗ';
+            receiptAmt = +amount.toFixed(2);
+          } else {
+            receiptAmt = +rawRecAmt.toFixed(2);
+          }
+        }
+      }
+
+      const hasReceipt = type === 'STUDENT_PAYMENT' && (rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' || rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ');
       const fileInp = document.getElementById('pmReceiptFile');
-      const receiptFile = (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' && fileInp && fileInp.files[0]) ? fileInp.files[0] : null;
-      let receiptUrl = (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ')
+      const receiptFile = (hasReceipt && fileInp && fileInp.files[0]) ? fileInp.files[0] : null;
+      let receiptUrl = hasReceipt
         ? (document.getElementById('pmExistingReceiptUrl').value || null)
         : null;
 
-      if (type === 'STUDENT_PAYMENT' && rec === 'ΜΕ ΑΠΟΔΕΙΞΗ' && !receiptFile && !receiptUrl) {
+      if (hasReceipt && !receiptFile && !receiptUrl) {
         if (!confirm('Δεν έχεις επισυνάψει αρχείο απόδειξης. Θέλεις να συνεχίσεις χωρίς επισύναψη;')) return;
       }
 
@@ -8378,20 +8806,37 @@ Please consider the environment before printing this email.`;
         receiptUrl = pubData.publicUrl;
       }
 
-      let credited = amount;
+      let storedAmount = +amount.toFixed(2);
+      let credited = +amount.toFixed(2);
       if (type === 'STUDENT_PAYMENT') {
-        if (rec === 'ΜΕ ΑΠΟΔΕΙΞΗ') {
+        const prevNormRec = existingPayment ? getPaymentNormalizedReceiptType(existingPayment) : null;
+        const prevRecAmt = existingPayment ? getPaymentReceiptAmount(existingPayment) : null;
+        const prevHadDisc = existingPayment ? (Number(existingPayment.credited_amount || 0) > Number(existingPayment.amount || 0) + 0.01) : null;
+        if (isWaiverSave) {
+          storedAmount = 0;
           credited = +amount.toFixed(2);
-        } else if (existingPayment && Number(existingPayment.amount) === amount && existingPayment.receipt_type === rec && existingPayment.student_id === studentId) {
+        } else if (rec === 'ΜΕ ΑΠΟΔΕΙΞΗ') {
+          credited = +amount.toFixed(2);
+        } else if (
+          existingPayment &&
+          Number(existingPayment.amount) === amount &&
+          prevNormRec === rec &&
+          prevRecAmt === receiptAmt &&
+          existingPayment.student_id === studentId &&
+          (rec !== 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ' || prevHadDisc === applyPartialDisc)
+        ) {
           credited = Number(existingPayment.credited_amount || amount);
         } else {
-          credited = calcCreditedBreakdown(studentId, amount, rec).credited;
+          credited = calcCreditedBreakdown(studentId, amount, rec, receiptAmt, applyPartialDisc).credited;
         }
       }
 
       const expCat = type === 'EXPENSE' ? (document.getElementById('pmExpCategory')?.value || 'ΛΟΙΠΑ') : null;
       const hasInvoice = type === 'EXPENSE' ? Boolean(document.getElementById('pmHasInvoice')?.checked) : false;
-      const rawNote = document.getElementById('pmNotes').value.trim();
+      const rawNote = document.getElementById('pmNotes').value.trim()
+        .replace(/\s*\[ΑΠΟΔ:\s*[0-9]+(?:[.,][0-9]+)?\s*€?\s*\]\s*/ig, ' ')
+        .replace(/\s*\[ΔΩΡΕΑΝ\]\s*/ig, ' ')
+        .trim();
       const finalNote = type === 'EXPENSE'
         ? (rawNote ? `${expCat} — ${rawNote}` : expCat)
         : rawNote;
@@ -8415,18 +8860,60 @@ Please consider the environment before printing this email.`;
         student_id: studentId,
         tutor_id: targetTutorId,
         paid_by_tutor_id: paidByTutorId,
-        amount,
+        amount: storedAmount,
         credited_amount: credited,
         receipt_type: type === 'STUDENT_PAYMENT' ? rec : null,
+        receipt_amount: type === 'STUDENT_PAYMENT' ? receiptAmt : null,
         receipt_url: receiptUrl,
         expense_category: expCat,
         has_invoice: hasInvoice,
         notes: finalNote
       };
 
-      const { error } = editId
-        ? await db.from('payments').update(payload).eq('id', editId)
-        : await db.from('payments').insert(payload);
+      const runSave = async (pl) => editId
+        ? await db.from('payments').update(pl).eq('id', editId)
+        : await db.from('payments').insert(pl);
+
+      let { error } = await runSave(payload);
+
+      // Αυτόματη συμβατότητα αν δεν έχει τρέξει ακόμα το SQL για τη στήλη receipt_amount
+      if (error && String(error.message || '').includes('receipt_amount')) {
+        const fbPayload = { ...payload };
+        delete fbPayload.receipt_amount;
+        if (type === 'STUDENT_PAYMENT' && rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ') {
+          fbPayload.receipt_type = `ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ (${receiptAmt}€)`;
+        }
+        ({ error } = await runSave(fbPayload));
+        if (error && type === 'STUDENT_PAYMENT' && rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ') {
+          const fbPayload2 = {
+            ...fbPayload,
+            receipt_type: 'ΜΕ ΑΠΟΔΕΙΞΗ',
+            notes: `[ΑΠΟΔ:${receiptAmt}€]` + (finalNote ? ' ' + finalNote : '')
+          };
+          ({ error } = await runSave(fbPayload2));
+        } else if (error && isWaiverSave) {
+          const fbWaiv = {
+            ...fbPayload,
+            receipt_type: 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ',
+            notes: `[ΔΩΡΕΑΝ]` + (finalNote ? ' ' + finalNote : '')
+          };
+          ({ error } = await runSave(fbWaiv));
+        }
+      } else if (error && type === 'STUDENT_PAYMENT' && rec === 'ΜΕΡΙΚΗ ΑΠΟΔΕΙΞΗ' && /check|constraint|receipt_type/i.test(String(error.message || ''))) {
+        const fbPayload3 = {
+          ...payload,
+          receipt_type: 'ΜΕ ΑΠΟΔΕΙΞΗ',
+          notes: `[ΑΠΟΔ:${receiptAmt}€]` + (finalNote ? ' ' + finalNote : '')
+        };
+        ({ error } = await runSave(fbPayload3));
+      } else if (error && isWaiverSave && /check|constraint|receipt_type/i.test(String(error.message || ''))) {
+        const fbWaiv2 = {
+          ...payload,
+          receipt_type: 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ',
+          notes: `[ΔΩΡΕΑΝ]` + (finalNote ? ' ' + finalNote : '')
+        };
+        ({ error } = await runSave(fbWaiv2));
+      }
 
       btn.textContent = 'Αποθήκευση';
       btn.disabled = false;
@@ -8448,11 +8935,14 @@ Please consider the environment before printing this email.`;
     async function deleteExpense(paymentId) {
       const p = payments.find(x => x.id === paymentId);
       if (!p) return;
-      const cat = getPaymentExpenseCategory(p);
-      if (!confirm(`Είσαι σίγουρος ότι θέλεις να διαγράψεις το έξοδο «${cat}» (${p.amount}€, ${p.payment_date || ''});`)) return;
+      const isWaiv = isWaiverPayment(p);
+      const msg = isWaiv
+        ? `Είσαι σίγουρος ότι θέλεις να διαγράψεις τη δωρεάν αφαίρεση οφειλής (${p.credited_amount}€ για ${p.students?.last_name || ''} ${p.students?.first_name || ''}, ${p.payment_date || ''});`
+        : `Είσαι σίγουρος ότι θέλεις να διαγράψεις το έξοδο «${getPaymentExpenseCategory(p)}» (${p.amount}€, ${p.payment_date || ''});`;
+      if (!confirm(msg)) return;
       const { error } = await db.from('payments').delete().eq('id', paymentId);
       if (error) { alert('Σφάλμα διαγραφής: ' + error.message); return; }
-      showToast('Το έξοδο διαγράφηκε.');
+      showToast(isWaiv ? 'Η δωρεάν πίστωση διαγράφηκε.' : 'Το έξοδο διαγράφηκε.');
       await loadAllData();
       render();
     }
@@ -8486,7 +8976,7 @@ Please consider the environment before printing this email.`;
       const body =
 `Καλησπέρα${niceName ? ' ' + niceName : ''},
 
-Σας αποστέλλουμε την απόδειξη για την πληρωμή σας ποσού ${p.amount}€ (${p.payment_date || ''}).
+Σας αποστέλλουμε την απόδειξη ποσού ${getPaymentReceiptAmount(p) || p.amount}€ (${p.payment_date || ''}).
 
 Επισυνάπτουμε την απόδειξη στο παρόν email.
 
@@ -8520,13 +9010,14 @@ info@proosistem.gr | www.proosistem.gr`;
       const incomeRows = payments.filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME').map(p => ({
         'Ημερομηνία': p.payment_date || '',
         'Εξάμηνο': getRecordSemester(p),
-        'Τύπος': p.type === 'STUDENT_PAYMENT' ? 'Είσπραξη Φοιτητή' : 'Λοιπό Έσοδο',
+        'Τύπος': isWaiverPayment(p) ? 'Δωρεάν / Αφαίρεση Οφειλής' : (p.type === 'STUDENT_PAYMENT' ? 'Είσπραξη Φοιτητή' : 'Λοιπό Έσοδο'),
         'Φοιτητής': p.students ? `${p.students.last_name} ${p.students.first_name}` : '',
         'Ποσό Ταμείου (€)': p.amount,
         'Πιστωμένο Ποσό (€)': p.credited_amount,
-        'Απόδειξη': p.receipt_type || '',
+        'Απόδειξη': getPaymentReceiptLabel(p),
+        'Ποσό Απόδειξης (€)': getPaymentReceiptAmount(p),
         'Αρχείο Απόδειξης': p.receipt_url || '',
-        'Σημειώσεις': p.notes || ''
+        'Σημειώσεις': getPaymentCleanNotes(p)
       }));
 
       const expenseRows = payments.filter(p => p.type === 'EXPENSE' || p.type === 'TUTOR_PAYOUT').map(p => ({
@@ -8548,9 +9039,10 @@ info@proosistem.gr | www.proosistem.gr`;
         'Κατηγορία Εξόδου': p.type === 'EXPENSE' ? getPaymentExpenseCategory(p) : '',
         'Ποσό (€)': p.amount,
         'Πίστωση (€)': p.credited_amount,
-        'Απόδειξη': p.receipt_type || '',
+        'Απόδειξη': getPaymentReceiptLabel(p),
+        'Ποσό Απόδειξης (€)': getPaymentReceiptAmount(p),
         'Τιμολόγιο': p.has_invoice ? 'ΝΑΙ' : 'ΟΧΙ',
-        'Σημειώσεις': p.notes || ''
+        'Σημειώσεις': getPaymentCleanNotes(p)
       }));
 
       const tutorRows = tutors.map(t => ({
@@ -8759,7 +9251,7 @@ info@proosistem.gr | www.proosistem.gr`;
       const hourly = pLogs.reduce((s, l) => s + Number(l.total_charge || 0), 0);
       const turnover = +(upfront + hourly).toFixed(2);
       const esoda = +pPays.filter(p => p.type === 'STUDENT_PAYMENT').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
-      const esodaApod = +pPays.filter(p => p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΜΕ ΑΠΟΔΕΙΞΗ').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const esodaApod = +pPays.filter(p => p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME').reduce((s, p) => s + getPaymentReceiptAmount(p), 0).toFixed(2);
       const opExpenses = +pPays.filter(p => p.type === 'EXPENSE').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
       const exodaTim = +pPays.filter(p => p.type === 'EXPENSE' && p.has_invoice).reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
       const tutorCost = +pLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
@@ -8840,11 +9332,91 @@ info@proosistem.gr | www.proosistem.gr`;
           pct: totalCost > 0 ? ((amount / totalCost) * 100).toFixed(1) : '0.0'
         }));
 
+      // Τζίροι ανά Καθηγητή, ανά Ίδρυμα (Σχολή) και ανά Τμήμα (Εσωτερικά KPIs)
+      const reqById = new Map(requests.map(r => [r.id, r]));
+      const studentById = new Map(students.map(s => [s.id, s]));
+
+      const tTurnMap = {};
+      const instTurnMap = {};
+      const deptTurnMap = {};
+
+      const addTurnEntry = (map, key, turnDelta, costDelta, hrsDelta) => {
+        if (!map[key]) map[key] = { name: key, turnover: 0, tutorCost: 0, hours: 0 };
+        map[key].turnover = +(map[key].turnover + Number(turnDelta || 0)).toFixed(2);
+        map[key].tutorCost = +(map[key].tutorCost + Number(costDelta || 0)).toFixed(2);
+        map[key].hours = +(map[key].hours + Number(hrsDelta || 0)).toFixed(2);
+      };
+
+      // 1) Εφάπαξ χρεώσεις (πακέτα / εργασίες) από pReqs (μη ακυρωμένα)
+      pReqs.filter(r => r.status !== 'ΑΚΥΡΩΘΗΚΕ').forEach(r => {
+        const upf = Number(r.upfront_charge || 0);
+        if (upf <= 0) return;
+        const st = studentById.get(r.student_id);
+        const tName = (r.tutors?.short_name || r.alt_tutor_name || 'ΧΩΡΙΣ ΑΝΑΘΕΣΗ').trim();
+        const inst = (r.institution_snapshot || r.students?.institution || st?.institution || 'ΑΛΛΟ').trim();
+        const dept = (r.department_snapshot || r.students?.department || st?.department || 'ΑΛΛΗ ΣΧΟΛΗ').trim();
+        const deptKey = inst && inst !== 'ΑΛΛΟ' ? `${dept} (${inst})` : dept;
+
+        addTurnEntry(tTurnMap, tName, upf, 0, 0);
+        addTurnEntry(instTurnMap, inst, upf, 0, 0);
+        addTurnEntry(deptTurnMap, deptKey, upf, 0, 0);
+      });
+
+      // 2) Ωριαίες χρεώσεις, ώρες & αμοιβές καθηγητών από pLogs
+      pLogs.forEach(l => {
+        const req = reqById.get(l.request_id);
+        const st = studentById.get(l.student_id || req?.student_id);
+        const tName = (l.tutors?.short_name || req?.tutors?.short_name || req?.alt_tutor_name || 'ΧΩΡΙΣ ΑΝΑΘΕΣΗ').trim();
+        const inst = (req?.institution_snapshot || req?.students?.institution || st?.institution || 'ΑΛΛΟ').trim();
+        const dept = (req?.department_snapshot || req?.students?.department || st?.department || 'ΑΛΛΗ ΣΧΟΛΗ').trim();
+        const deptKey = inst && inst !== 'ΑΛΛΟ' ? `${dept} (${inst})` : dept;
+
+        const chg = Number(l.total_charge || 0);
+        const tEarn = Number(l.tutor_earning || 0);
+        const hrs = Number(l.hours || 0);
+
+        addTurnEntry(tTurnMap, tName, chg, tEarn, hrs);
+        addTurnEntry(instTurnMap, inst, chg, tEarn, hrs);
+        addTurnEntry(deptTurnMap, deptKey, chg, tEarn, hrs);
+      });
+
+      const tutorTurnover = Object.values(tTurnMap)
+        .filter(x => x.turnover > 0 || x.tutorCost > 0 || x.hours > 0)
+        .sort((a, b) => b.turnover - a.turnover || b.hours - a.hours)
+        .map(x => ({
+          name: x.name,
+          turnover: x.turnover,
+          tutorCost: x.tutorCost,
+          margin: +(x.turnover - x.tutorCost).toFixed(2),
+          hours: x.hours,
+          pct: turnover > 0 ? ((x.turnover / turnover) * 100).toFixed(1) : '0.0'
+        }));
+
+      const instTurnover = Object.values(instTurnMap)
+        .filter(x => x.turnover > 0 || x.hours > 0)
+        .sort((a, b) => b.turnover - a.turnover || b.hours - a.hours)
+        .map(x => ({
+          name: x.name,
+          turnover: x.turnover,
+          hours: x.hours,
+          pct: turnover > 0 ? ((x.turnover / turnover) * 100).toFixed(1) : '0.0'
+        }));
+
+      const deptTurnover = Object.values(deptTurnMap)
+        .filter(x => x.turnover > 0 || x.hours > 0)
+        .sort((a, b) => b.turnover - a.turnover || b.hours - a.hours)
+        .map(x => ({
+          name: x.name,
+          turnover: x.turnover,
+          hours: x.hours,
+          pct: turnover > 0 ? ((x.turnover / turnover) * 100).toFixed(1) : '0.0'
+        }));
+
       return {
         totalRequests, totalSatisfied, overallSatRate, uniqueStudents, uniRequestsCount,
         tutorTotalReqs, tutorSatisfied, tutorSatRate,
         statusCounts, referrals, byInst, byDept, byDeptSat,
-        expenseBreakdown,
+        expenseBreakdown, tutorTurnover, instTurnover, deptTurnover,
         fin: { turnover, esoda, opExpenses, tutorCost, uniCost, totalHours, estTax, totalCost, netResult, tutorCostPct, opExpPct, profitMargin, revPerHour, costPerHour, remExpectedHours, expectedTotalHours, expectedTurnover, expectedTutorCost, expectedUniCost, expectedTotalCost, expectedNetResult, expectedProfitMargin, missingExpectedCount }
       };
     }
@@ -8968,7 +9540,17 @@ info@proosistem.gr | www.proosistem.gr`;
         }));
       };
 
+      mkBar(
+        'kpiChartFinOverview',
+        ['Τζίρος', 'Εισπράξεις', 'Κόστος Καθηγ.', 'Λειτ. Έξοδα', 'Φόρος 22%', 'Καθαρό Αποτ.'],
+        [d.fin.turnover, d.fin.esoda, d.fin.tutorCost, d.fin.opExpenses, d.fin.estTax, d.fin.netResult],
+        ['#1e3a8a', '#0d9488', '#e11d48', '#ea580c', '#d97706', d.fin.netResult >= 0 ? '#059669' : '#b91c1c'],
+        '€'
+      );
       mkBar('kpiChartExpenses', d.expenseBreakdown.map(x => x.category), d.expenseBreakdown.map(x => x.amount), '#991b1b', '€');
+      mkBar('kpiChartTutorTurnover', d.tutorTurnover.map(x => x.name), d.tutorTurnover.map(x => x.turnover), '#0f172a', '€');
+      mkBar('kpiChartInstTurnover', d.instTurnover.map(x => x.name), d.instTurnover.map(x => x.turnover), '#4338ca', '€');
+      mkBar('kpiChartDeptTurnover', d.deptTurnover.slice(0, 15).map(x => x.name), d.deptTurnover.slice(0, 15).map(x => x.turnover), '#047857', '€');
       mkBar('kpiChartTutorTotal', d.tutorTotalReqs.map(x => x.name), d.tutorTotalReqs.map(x => x.count), '#2563eb');
       mkBar('kpiChartTutorSat', d.tutorSatisfied.map(x => x.name), d.tutorSatisfied.map(x => x.count), '#059669');
       mkBar('kpiChartTutorRate', d.tutorSatRate.map(x => x.name), d.tutorSatRate.map(x => Number(x.rate)), '#1d4ed8', '%');
@@ -8982,35 +9564,48 @@ info@proosistem.gr | www.proosistem.gr`;
     function exportKpisExcel() {
       if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
       const d = computeKpisData(kpiPeriod);
+      const isInternal = kpiAudience !== 'tutors';
       const wb = XLSX.utils.book_new();
 
-      const summarySheet = [
+      const baseSummary = [
         { 'Δείκτης': 'Περίοδος', 'Τιμή': kpiPeriod },
+        { 'Δείκτης': 'Έκδοση Παρουσίασης', 'Τιμή': isInternal ? 'Εσωτερική (Διοίκηση)' : 'Ομάδα Καθηγητών' },
         { 'Δείκτης': 'Συνολικά Αιτήματα', 'Τιμή': d.totalRequests },
         { 'Δείκτης': 'Ικανοποιηθέντα Αιτήματα (OK + Ολοκληρωμένα)', 'Τιμή': d.totalSatisfied },
         { 'Δείκτης': 'Συνολικό Ποσοστό Ικανοποίησης (%)', 'Τιμή': d.overallSatRate + '%' },
         { 'Δείκτης': 'Μοναδικοί Φοιτητές', 'Τιμή': d.uniqueStudents },
-        { 'Δείκτης': 'Συνολικές Ώρες Μαθημάτων', 'Τιμή': d.fin.totalHours },
-        { 'Δείκτης': 'Τζίρος Περιόδου (€)', 'Τιμή': d.fin.turnover },
-        { 'Δείκτης': 'Εισπράξεις Φοιτητών (€)', 'Τιμή': d.fin.esoda },
-        { 'Δείκτης': 'Κόστος Καθηγητών (€)', 'Τιμή': d.fin.tutorCost },
-        { 'Δείκτης': 'Κόστος Καθηγητών (% Τζίρου)', 'Τιμή': d.fin.tutorCostPct + '%' },
-        { 'Δείκτης': 'Λειτουργικά Έξοδα (€)', 'Τιμή': d.fin.opExpenses },
-        { 'Δείκτης': 'Λειτουργικά Έξοδα (% Τζίρου)', 'Τιμή': d.fin.opExpPct + '%' },
-        { 'Δείκτης': 'Εκτιμώμενος Φόρος 22% (€)', 'Τιμή': d.fin.estTax },
-        { 'Δείκτης': 'Καθαρό Αποτέλεσμα (€)', 'Τιμή': d.fin.netResult },
-        { 'Δείκτης': 'Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.profitMargin + '%' },
-        { 'Δείκτης': 'Μέσο Έσοδο / Ώρα (€)', 'Τιμή': d.fin.revPerHour },
-        { 'Δείκτης': 'Συνολικό Κόστος / Ώρα (€)', 'Τιμή': d.fin.costPerHour },
-        { 'Δείκτης': 'Αναμενόμενες Συνολικές Ώρες', 'Τιμή': d.fin.expectedTotalHours },
-        { 'Δείκτης': 'Αναμενόμενος Τζίρος (€)', 'Τιμή': d.fin.expectedTurnover },
-        { 'Δείκτης': 'Αναμενόμενο Κόστος Καθηγητών (€)', 'Τιμή': d.fin.expectedTutorCost },
-        { 'Δείκτης': 'Αναμενόμενο Καθαρό Κέρδος (€)', 'Τιμή': d.fin.expectedNetResult },
-        { 'Δείκτης': 'Αναμενόμενο Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.expectedProfitMargin + '%' }
+        { 'Δείκτης': 'Συνολικές Ώρες Μαθημάτων', 'Τιμή': d.fin.totalHours }
       ];
 
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summarySheet), 'Οικονομικά KPIs');
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.expenseBreakdown.map(x => ({ 'Κατηγορία': x.category, 'Ποσό (€)': x.amount, 'Ποσοστό (%)': x.pct }))), 'Έξοδα ανά Κατηγορία');
+      if (isInternal) {
+        const finSummary = [
+          ...baseSummary,
+          { 'Δείκτης': 'Τζίρος Περιόδου (€)', 'Τιμή': d.fin.turnover },
+          { 'Δείκτης': 'Εισπράξεις Φοιτητών (€)', 'Τιμή': d.fin.esoda },
+          { 'Δείκτης': 'Κόστος Καθηγητών (€)', 'Τιμή': d.fin.tutorCost },
+          { 'Δείκτης': 'Κόστος Καθηγητών (% Τζίρου)', 'Τιμή': d.fin.tutorCostPct + '%' },
+          { 'Δείκτης': 'Λειτουργικά Έξοδα (€)', 'Τιμή': d.fin.opExpenses },
+          { 'Δείκτης': 'Λειτουργικά Έξοδα (% Τζίρου)', 'Τιμή': d.fin.opExpPct + '%' },
+          { 'Δείκτης': 'Εκτιμώμενος Φόρος 22% (€)', 'Τιμή': d.fin.estTax },
+          { 'Δείκτης': 'Καθαρό Αποτέλεσμα (€)', 'Τιμή': d.fin.netResult },
+          { 'Δείκτης': 'Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.profitMargin + '%' },
+          { 'Δείκτης': 'Μέσο Έσοδο / Ώρα (€)', 'Τιμή': d.fin.revPerHour },
+          { 'Δείκτης': 'Συνολικό Κόστος / Ώρα (€)', 'Τιμή': d.fin.costPerHour },
+          { 'Δείκτης': 'Αναμενόμενες Συνολικές Ώρες', 'Τιμή': d.fin.expectedTotalHours },
+          { 'Δείκτης': 'Αναμενόμενος Τζίρος (€)', 'Τιμή': d.fin.expectedTurnover },
+          { 'Δείκτης': 'Αναμενόμενο Κόστος Καθηγητών (€)', 'Τιμή': d.fin.expectedTutorCost },
+          { 'Δείκτης': 'Αναμενόμενο Καθαρό Κέρδος (€)', 'Τιμή': d.fin.expectedNetResult },
+          { 'Δείκτης': 'Αναμενόμενο Περιθώριο Κέρδους (%)', 'Τιμή': d.fin.expectedProfitMargin + '%' }
+        ];
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(finSummary), 'Οικονομικά KPIs');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.expenseBreakdown.map(x => ({ 'Κατηγορία': x.category, 'Ποσό (€)': x.amount, 'Ποσοστό (%)': x.pct }))), 'Έξοδα ανά Κατηγορία');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.tutorTurnover.map(x => ({ 'Καθηγητής': x.name, 'Ώρες': x.hours, 'Τζίρος (€)': x.turnover, 'Αμοιβή Καθ. (€)': x.tutorCost, 'Μικτό Κέρδος (€)': x.margin, '% Τζίρου': x.pct }))), 'Τζίρος ανά Καθηγητή');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.instTurnover.map(x => ({ 'Ίδρυμα': x.name, 'Ώρες': x.hours, 'Τζίρος (€)': x.turnover, '% Τζίρου': x.pct }))), 'Τζίρος ανά Ίδρυμα');
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.deptTurnover.map(x => ({ 'Τμήμα (Ίδρυμα)': x.name, 'Ώρες': x.hours, 'Τζίρος (€)': x.turnover, '% Τζίρου': x.pct }))), 'Τζίρος ανά Τμήμα');
+      } else {
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(baseSummary), 'Σύνοψη Ομάδας');
+      }
+
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.tutorTotalReqs.map(x => ({ 'Καθηγητής': x.name, 'Αιτήματα': x.count, 'Ποσοστό (%)': x.pct }))), 'Αιτήματα Καθηγητών');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.tutorSatisfied.map(x => ({ 'Καθηγητής': x.name, 'Ικανοποιηθέντα': x.count, 'Ποσοστό (%)': x.pct }))), 'Ικανοποιηθέντα');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(d.tutorSatRate.map(x => ({ 'Καθηγητής': x.name, 'Ικανοποιηθέντα': x.satisfied, 'Σύνολο': x.total, 'Ποσοστό (%)': x.rate }))), 'Ποσοστό Ικανοποίησης');
@@ -9021,8 +9616,9 @@ info@proosistem.gr | www.proosistem.gr`;
 
       const safePeriod = kpiPeriod.replace(/[^a-zA-Z0-9Α-Ωα-ω_-]/g, '_');
       const today = new Date().toISOString().slice(0, 10);
-      XLSX.writeFile(wb, `PROOSI_KPIs_${safePeriod}_${today}.xlsx`);
-      showToast('Κατέβηκε το αρχείο Excel με τα KPIs!');
+      const tag = isInternal ? 'Dioikisi' : 'Kathigites';
+      XLSX.writeFile(wb, `PROOSI_KPIs_${tag}_${safePeriod}_${today}.xlsx`);
+      showToast(`Κατέβηκε το Excel KPIs (${isInternal ? 'Διοίκηση' : 'Για Καθηγητές'})!`);
     }
 
 
@@ -9410,7 +10006,7 @@ info@proosistem.gr | www.proosistem.gr`;
       const opExpenses = +semPays.filter(p => p.type === 'EXPENSE').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
       const opExpensesInvoiced = +semPays.filter(p => p.type === 'EXPENSE' && p.has_invoice).reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
       const tutorCost = +semLogs.reduce((s, l) => s + Number(l.tutor_earning || 0), 0).toFixed(2);
-      const cashReceipts = +semPays.filter(p => p.type === 'STUDENT_PAYMENT' && p.receipt_type === 'ΧΩΡΙΣ ΑΠΟΔΕΙΞΗ').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
+      const cashReceipts = +semPays.filter(p => p.type === 'STUDENT_PAYMENT').reduce((s, p) => s + Math.max(0, +(Number(p.amount || 0) - getPaymentReceiptAmount(p)).toFixed(2)), 0).toFixed(2);
       const allStudentPays = +semPays.filter(p => p.type === 'STUDENT_PAYMENT').reduce((s, p) => s + Number(p.amount || 0), 0).toFixed(2);
 
       return {
@@ -14821,6 +15417,471 @@ CREATE POLICY "Allow authenticated full access to lesson_plan_sessions"
       if (confirmedNextAt) {
         await ensureInitialPlanSession(primaryReq.id, groupId, confirmedNextAt, confirmedNextDur || 2);
       }
+    }
+
+    // ================= ΑΝΑΦΟΡΑ ΛΟΓΙΣΤΡΙΑΣ (ΗΜΕΡΟΛΟΓΙΑΚΟ ΕΤΟΣ — ΕΚΤΥΠΩΣΗ & EXCEL) =================
+    const ACCOUNTANT_MONTHS_GR = [
+      'Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος',
+      'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'
+    ];
+
+    let accountantReportState = {
+      year: String(new Date().getFullYear()),
+      showMonthly: true,
+      showIncome: true,
+      showExpenses: true,
+      returnTab: 'admin_payments'
+    };
+
+    function openAccountantReport(returnTab = null) {
+      closeModal('exportModal');
+      if (returnTab) {
+        accountantReportState.returnTab = returnTab;
+      } else if (currentTab && currentTab !== 'admin_accountant') {
+        accountantReportState.returnTab = currentTab;
+      }
+      const availYears = getAvailableCalendarYears();
+      if (!availYears.includes(accountantReportState.year) && availYears.length) {
+        accountantReportState.year = availYears[0];
+      }
+      currentTab = 'admin_accountant';
+      renderNav();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function getAvailableCalendarYears() {
+      const yrs = new Set([String(new Date().getFullYear())]);
+      payments.forEach(p => {
+        const y = String(p.payment_date || '').slice(0, 4);
+        if (/^\d{4}$/.test(y)) yrs.add(y);
+      });
+      return Array.from(yrs).sort((a, b) => Number(b) - Number(a));
+    }
+
+    function computeAccountantYearData(yearStr) {
+      const y = String(yearStr || new Date().getFullYear());
+      const yearPays = payments.filter(p => String(p.payment_date || '').slice(0, 4) === y);
+
+      const receiptIncome = yearPays
+        .filter(p => (p.type === 'STUDENT_PAYMENT' || p.type === 'OTHER_INCOME') && getPaymentReceiptAmount(p) > 0)
+        .map(p => {
+          const recAmt = getPaymentReceiptAmount(p);
+          const totalAmt = +Number(p.amount || 0).toFixed(2);
+          const partial = isPartialReceiptPayment(p);
+          const stFullObj = p.student_id ? students.find(s => s.id === p.student_id) : null;
+          const payerName = p.type === 'STUDENT_PAYMENT'
+            ? (`${p.students?.last_name || stFullObj?.last_name || ''} ${p.students?.first_name || stFullObj?.first_name || ''}`.trim() || 'Φοιτητής')
+            : 'Λοιπό Έσοδο';
+          return {
+            id: p.id,
+            date: p.payment_date || '',
+            dateGr: formatGrShortDate(p.payment_date),
+            payerName,
+            address: stFullObj?.address || '',
+            receiptAmount: recAmt,
+            totalAmount: totalAmt,
+            isPartial: partial,
+            kindLabel: partial ? `Μερική (από ${totalAmt.toFixed(2)}€)` : 'Πλήρης',
+            notes: getPaymentCleanNotes(p),
+            receiptUrl: p.receipt_url || ''
+          };
+        })
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.payerName).localeCompare(String(b.payerName), 'el'));
+
+      const invoicedExpenses = yearPays
+        .filter(p => p.type === 'EXPENSE' && Boolean(p.has_invoice))
+        .map(p => {
+          const cat = getPaymentExpenseCategory(p);
+          let note = getPaymentCleanNotes(p);
+          if (note.startsWith(cat + ' — ')) note = note.slice((cat + ' — ').length);
+          else if (note === cat) note = '';
+          return {
+            id: p.id,
+            date: p.payment_date || '',
+            dateGr: formatGrShortDate(p.payment_date),
+            category: cat,
+            notes: note,
+            amount: +Number(p.amount || 0).toFixed(2)
+          };
+        })
+        .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.category).localeCompare(String(b.category), 'el'));
+
+      const totalIncomeReceipt = +receiptIncome.reduce((s, r) => s + r.receiptAmount, 0).toFixed(2);
+      const partialCount = receiptIncome.filter(r => r.isPartial).length;
+      const totalExpenseInvoice = +invoicedExpenses.reduce((s, e) => s + e.amount, 0).toFixed(2);
+      const netTaxableDiff = +(totalIncomeReceipt - totalExpenseInvoice).toFixed(2);
+      const estTax = +(Math.max(0, netTaxableDiff) * 0.22).toFixed(2);
+
+      // Μηνιαία ανάλυση (0..11)
+      const monthly = ACCOUNTANT_MONTHS_GR.map((monthName, idx) => ({
+        monthIndex: idx + 1,
+        monthName,
+        receiptCount: 0,
+        incomeReceipt: 0,
+        invoiceCount: 0,
+        expenseInvoice: 0,
+        diff: 0
+      }));
+      receiptIncome.forEach(r => {
+        const m = Number(String(r.date).slice(5, 7)) - 1;
+        if (m >= 0 && m < 12) {
+          monthly[m].receiptCount += 1;
+          monthly[m].incomeReceipt = +(monthly[m].incomeReceipt + r.receiptAmount).toFixed(2);
+        }
+      });
+      invoicedExpenses.forEach(e => {
+        const m = Number(String(e.date).slice(5, 7)) - 1;
+        if (m >= 0 && m < 12) {
+          monthly[m].invoiceCount += 1;
+          monthly[m].expenseInvoice = +(monthly[m].expenseInvoice + e.amount).toFixed(2);
+        }
+      });
+      monthly.forEach(m => {
+        m.diff = +(m.incomeReceipt - m.expenseInvoice).toFixed(2);
+      });
+
+      // Σύνολα εξόδων με τιμολόγιο ανά κατηγορία
+      const catMap = {};
+      invoicedExpenses.forEach(e => {
+        catMap[e.category] = +((catMap[e.category] || 0) + e.amount).toFixed(2);
+      });
+      const expenseByCategory = Object.entries(catMap)
+        .sort((a, b) => b[1] - a[1])
+        .map(([category, amount]) => ({
+          category,
+          amount,
+          pct: totalExpenseInvoice > 0 ? ((amount / totalExpenseInvoice) * 100).toFixed(1) : '0.0'
+        }));
+
+      return {
+        year: y,
+        receiptIncome,
+        invoicedExpenses,
+        totalIncomeReceipt,
+        partialCount,
+        totalExpenseInvoice,
+        netTaxableDiff,
+        estTax,
+        monthly,
+        expenseByCategory
+      };
+    }
+
+    function renderAccountantReportTab(container) {
+      const availYears = getAvailableCalendarYears();
+      if (!availYears.includes(accountantReportState.year) && availYears.length) {
+        accountantReportState.year = availYears[0];
+      }
+      const d = computeAccountantYearData(accountantReportState.year);
+      const todayGr = formatGrShortDate(new Date().toISOString().slice(0, 10));
+      const fmtEur = (n) => `${Number(n || 0).toFixed(2)} €`;
+
+      const monthlySection = accountantReportState.showMonthly ? `
+        <div class="print-section bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <h3 class="font-extrabold text-sm text-slate-900 uppercase tracking-wide">1. Μηνιαία Συγκεντρωτική Κατάσταση (${d.year})</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead class="bg-slate-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="border border-slate-700 px-2.5 py-2 text-left">Μήνας</th>
+                  <th class="border border-slate-700 px-2 py-2 text-center">Πλήθος Αποδ.</th>
+                  <th class="border border-slate-700 px-2.5 py-2 text-right">Έσοδα με Απόδειξη</th>
+                  <th class="border border-slate-700 px-2 py-2 text-center">Πλήθος Τιμ.</th>
+                  <th class="border border-slate-700 px-2.5 py-2 text-right">Έξοδα με Τιμολόγιο</th>
+                  <th class="border border-slate-700 px-2.5 py-2 text-right">Διαφορά</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${d.monthly.map(m => {
+                  const empty = m.receiptCount === 0 && m.invoiceCount === 0;
+                  return `
+                    <tr class="${empty ? 'text-slate-400' : 'text-slate-800'} hover:bg-slate-50">
+                      <td class="border border-slate-200 px-2.5 py-1.5 font-semibold">${m.monthName} ${d.year}</td>
+                      <td class="border border-slate-200 px-2 py-1.5 text-center">${m.receiptCount || '—'}</td>
+                      <td class="border border-slate-200 px-2.5 py-1.5 text-right font-bold ${m.incomeReceipt > 0 ? 'text-emerald-700' : ''}">${m.incomeReceipt > 0 ? fmtEur(m.incomeReceipt) : '0.00 €'}</td>
+                      <td class="border border-slate-200 px-2 py-1.5 text-center">${m.invoiceCount || '—'}</td>
+                      <td class="border border-slate-200 px-2.5 py-1.5 text-right font-bold ${m.expenseInvoice > 0 ? 'text-rose-700' : ''}">${m.expenseInvoice > 0 ? fmtEur(m.expenseInvoice) : '0.00 €'}</td>
+                      <td class="border border-slate-200 px-2.5 py-1.5 text-right font-bold ${m.diff > 0 ? 'text-slate-900' : (m.diff < 0 ? 'text-rose-700' : '')}">${m.diff >= 0 ? '+' : ''}${fmtEur(m.diff)}</td>
+                    </tr>`;
+                }).join('')}
+              </tbody>
+              <tfoot class="bg-slate-100 font-extrabold text-slate-900">
+                <tr>
+                  <td class="border border-slate-300 px-2.5 py-2">ΣΥΝΟΛΟ ΕΤΟΥΣ ${d.year}</td>
+                  <td class="border border-slate-300 px-2 py-2 text-center">${d.receiptIncome.length}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right text-emerald-800">${fmtEur(d.totalIncomeReceipt)}</td>
+                  <td class="border border-slate-300 px-2 py-2 text-center">${d.invoicedExpenses.length}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right text-rose-800">${fmtEur(d.totalExpenseInvoice)}</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right">${d.netTaxableDiff >= 0 ? '+' : ''}${fmtEur(d.netTaxableDiff)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>` : '';
+
+      const incomeSection = accountantReportState.showIncome ? `
+        <div class="print-section bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-extrabold text-sm text-emerald-800 uppercase tracking-wide">2. Αναλυτικά Έσοδα με Απόδειξη (01/01/${d.year} – 31/12/${d.year})</h3>
+            <span class="text-xs font-extrabold text-emerald-700">${d.receiptIncome.length} εγγραφές • Σύνολο: ${fmtEur(d.totalIncomeReceipt)}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead class="bg-emerald-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="border border-emerald-700 px-2 py-2 text-center w-10">Α/Α</th>
+                  <th class="border border-emerald-700 px-2 py-2 text-center whitespace-nowrap">Ημερομηνία</th>
+                  <th class="border border-emerald-700 px-2.5 py-2 text-left">Φοιτητής / Περιγραφή</th>
+                  <th class="border border-emerald-700 px-2 py-2 text-left">Διεύθυνση</th>
+                  <th class="border border-emerald-700 px-2 py-2 text-center whitespace-nowrap">Είδος Απόδειξης</th>
+                  <th class="border border-emerald-700 px-2 py-2 text-left">Σημειώσεις</th>
+                  <th class="border border-emerald-700 px-2.5 py-2 text-right whitespace-nowrap">Ποσό Απόδειξης</th>
+                  <th class="no-print border border-emerald-700 px-2 py-2 text-center whitespace-nowrap">Ενέργειες</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${d.receiptIncome.length ? d.receiptIncome.map((r, i) => `
+                  <tr class="hover:bg-emerald-50/40 align-middle">
+                    <td class="border border-slate-200 px-2 py-1.5 text-center text-slate-500 font-semibold">${i + 1}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-center font-semibold whitespace-nowrap">${r.dateGr}</td>
+                    <td class="border border-slate-200 px-2.5 py-1.5 font-bold text-slate-900">${escHtml(r.payerName)}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-[11px] text-slate-600">${escHtml(r.address || '—')}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-center whitespace-nowrap">
+                      <span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ${r.isPartial ? 'bg-amber-50 text-amber-900 border-amber-300' : 'bg-emerald-50 text-emerald-800 border-emerald-200'}">${escHtml(r.kindLabel)}</span>
+                    </td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-[11px] text-slate-600">${escHtml(r.notes || '—')}</td>
+                    <td class="border border-slate-200 px-2.5 py-1.5 text-right font-extrabold text-emerald-800 whitespace-nowrap">${fmtEur(r.receiptAmount)}</td>
+                    <td class="no-print border border-slate-200 px-2 py-1.5 text-center whitespace-nowrap">
+                      <div class="flex justify-center items-center gap-1">
+                        ${r.receiptUrl ? `<a href="${r.receiptUrl}" target="_blank" title="Προβολή αρχείου απόδειξης" class="px-1.5 py-0.5 rounded border border-blue-200 bg-blue-50 text-blue-700 text-[10px] font-bold">📎</a>` : ''}
+                        <button type="button" onclick="openEditPaymentModal('${r.id}')" title="Επεξεργασία είσπραξης" class="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-slate-600 text-[10px] font-bold hover:bg-slate-100">✏️</button>
+                      </div>
+                    </td>
+                  </tr>`).join('') : '<tr><td colspan="8" class="border border-slate-200 text-center text-slate-400 py-6">Δεν βρέθηκαν έσοδα με απόδειξη για το έτος ' + d.year + '.</td></tr>'}
+              </tbody>
+              <tfoot class="bg-emerald-50 font-extrabold text-emerald-900">
+                <tr>
+                  <td colspan="6" class="border border-slate-300 px-2.5 py-2 text-right">ΣΥΝΟΛΟ ΕΣΟΔΩΝ ΜΕ ΑΠΟΔΕΙΞΗ (${d.year}):</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtEur(d.totalIncomeReceipt)}</td>
+                  <td class="no-print border border-slate-300"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>` : '';
+
+      const expensesSection = accountantReportState.showExpenses ? `
+        <div class="print-section bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h3 class="font-extrabold text-sm text-rose-800 uppercase tracking-wide">3. Αναλυτικά Έξοδα με Τιμολόγιο (01/01/${d.year} – 31/12/${d.year})</h3>
+            <span class="text-xs font-extrabold text-rose-700">${d.invoicedExpenses.length} τιμολόγια • Σύνολο: ${fmtEur(d.totalExpenseInvoice)}</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse border border-slate-200">
+              <thead class="bg-rose-800 text-white text-[10px] uppercase">
+                <tr>
+                  <th class="border border-rose-700 px-2 py-2 text-center w-10">Α/Α</th>
+                  <th class="border border-rose-700 px-2 py-2 text-center whitespace-nowrap">Ημερομηνία</th>
+                  <th class="border border-rose-700 px-2.5 py-2 text-left">Κατηγορία Εξόδου</th>
+                  <th class="border border-rose-700 px-2.5 py-2 text-left">Περιγραφή / Σημειώσεις</th>
+                  <th class="border border-rose-700 px-2.5 py-2 text-right whitespace-nowrap">Ποσό Τιμολογίου</th>
+                  <th class="no-print border border-rose-700 px-2 py-2 text-center whitespace-nowrap">Ενέργεια</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${d.invoicedExpenses.length ? d.invoicedExpenses.map((e, i) => `
+                  <tr class="hover:bg-rose-50/40 align-middle">
+                    <td class="border border-slate-200 px-2 py-1.5 text-center text-slate-500 font-semibold">${i + 1}</td>
+                    <td class="border border-slate-200 px-2 py-1.5 text-center font-semibold whitespace-nowrap">${e.dateGr}</td>
+                    <td class="border border-slate-200 px-2.5 py-1.5 font-bold text-slate-900">${escHtml(e.category)}</td>
+                    <td class="border border-slate-200 px-2.5 py-1.5 text-[11px] text-slate-600">${escHtml(e.notes || '—')}</td>
+                    <td class="border border-slate-200 px-2.5 py-1.5 text-right font-extrabold text-rose-800 whitespace-nowrap">${fmtEur(e.amount)}</td>
+                    <td class="no-print border border-slate-200 px-2 py-1.5 text-center">
+                      <button type="button" onclick="openEditPaymentModal('${e.id}')" title="Επεξεργασία εξόδου" class="px-1.5 py-0.5 rounded border border-slate-200 bg-slate-50 text-slate-600 text-[10px] font-bold hover:bg-slate-100">✏️</button>
+                    </td>
+                  </tr>`).join('') : '<tr><td colspan="6" class="border border-slate-200 text-center text-slate-400 py-6">Δεν βρέθηκαν έξοδα με τιμολόγιο για το έτος ' + d.year + '.</td></tr>'}
+              </tbody>
+              <tfoot class="bg-rose-50 font-extrabold text-rose-900">
+                <tr>
+                  <td colspan="4" class="border border-slate-300 px-2.5 py-2 text-right">ΣΥΝΟΛΟ ΕΞΟΔΩΝ ΜΕ ΤΙΜΟΛΟΓΙΟ (${d.year}):</td>
+                  <td class="border border-slate-300 px-2.5 py-2 text-right whitespace-nowrap">${fmtEur(d.totalExpenseInvoice)}</td>
+                  <td class="no-print border border-slate-300"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          ${d.expenseByCategory.length ? `
+            <div class="pt-2 border-t border-slate-100">
+              <p class="text-[11px] font-bold text-slate-700 mb-2">Σύνολα Εξόδων με Τιμολόγιο ανά Κατηγορία (${d.year})</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5">
+                ${d.expenseByCategory.map(c => `
+                  <div class="flex justify-between items-center text-xs bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                    <span class="font-semibold text-slate-700 truncate pr-2">${escHtml(c.category)}</span>
+                    <span class="shrink-0 font-bold text-rose-800">${fmtEur(c.amount)} <span class="text-[10px] text-slate-400 font-medium">(${c.pct}%)</span></span>
+                  </div>`).join('')}
+              </div>
+            </div>` : ''}
+        </div>` : '';
+
+      container.innerHTML = `
+        <!-- Toolbar (No Print) -->
+        <div class="no-print bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="setTab(accountantReportState.returnTab || 'admin_payments')" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700">
+                ← Πίσω
+              </button>
+              <span class="text-xs font-bold text-slate-700">Ημερολογιακό Έτος:</span>
+              <select onchange="accountantReportState.year = this.value; render();" class="border border-slate-300 rounded-xl px-3 py-2 text-xs font-extrabold text-slate-900 bg-slate-50 outline-none focus:border-red-800">
+                ${availYears.map(y => `<option value="${y}" ${y === d.year ? 'selected' : ''}>${y} (01/01/${y} – 31/12/${y})</option>`).join('')}
+              </select>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" onclick="window.print()" class="bg-red-800 hover:bg-red-700 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+                🖨️ Εκτύπωση / PDF για Λογίστρια
+              </button>
+              <button type="button" onclick="exportAccountantYearExcel('${d.year}')" class="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-sm active:scale-95 transition">
+                📥 Excel για Λογίστρια
+              </button>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-4 text-xs text-slate-700 pt-2 border-t border-slate-100">
+            <span class="font-bold text-slate-500">Εμφάνιση / Εκτύπωση:</span>
+            <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+              <input type="checkbox" ${accountantReportState.showMonthly ? 'checked' : ''} onchange="accountantReportState.showMonthly = this.checked; render();" class="w-4 h-4 rounded accent-red-800" />
+              <span>Μηνιαία Σύνοψη</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+              <input type="checkbox" ${accountantReportState.showIncome ? 'checked' : ''} onchange="accountantReportState.showIncome = this.checked; render();" class="w-4 h-4 rounded accent-red-800" />
+              <span>Έσοδα με Απόδειξη (${d.receiptIncome.length})</span>
+            </label>
+            <label class="flex items-center gap-1.5 cursor-pointer font-semibold">
+              <input type="checkbox" ${accountantReportState.showExpenses ? 'checked' : ''} onchange="accountantReportState.showExpenses = this.checked; render();" class="w-4 h-4 rounded accent-red-800" />
+              <span>Έξοδα με Τιμολόγιο (${d.invoicedExpenses.length})</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Printable Header Banner -->
+        <div class="kpi-card bg-red-800 text-white rounded-2xl p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div class="flex items-center gap-3">
+            <img src="proosi stem_original (1).jpg" alt="ΠΡΟΩΣΗ STEM" class="w-12 h-12 rounded-2xl object-contain bg-white p-1 shadow-sm" />
+            <div>
+              <h2 class="text-lg sm:text-xl font-extrabold tracking-wide">ΠΡΟΩΣΗ — ΚΑΤΑΣΤΑΣΗ ΕΣΟΔΩΝ &amp; ΕΞΟΔΩΝ ΓΙΑ ΛΟΓΙΣΤΗΡΙΟ</h2>
+              <p class="text-xs text-red-100 mt-0.5">Ημερολογιακό Έτος ${d.year} (01/01/${d.year} – 31/12/${d.year}) • Ημερομηνία εκτύπωσης: ${todayGr}</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <p class="text-[11px] text-red-200">Έσοδα με Απόδειξη / Έξοδα με Τιμολόγιο</p>
+            <p class="text-lg sm:text-xl font-extrabold">${fmtEur(d.totalIncomeReceipt)} <span class="text-red-200 font-normal">/</span> ${fmtEur(d.totalExpenseInvoice)}</p>
+          </div>
+        </div>
+
+        <!-- Summary Cards -->
+        <div class="kpi-card grid grid-cols-2 lg:grid-cols-4 gap-3 bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3">
+            <p class="text-[11px] font-semibold text-emerald-900">Έσοδα με Απόδειξη (${d.year})</p>
+            <p class="text-xl font-extrabold text-emerald-700 mt-0.5">${fmtEur(d.totalIncomeReceipt)}</p>
+            <p class="text-[10px] text-emerald-800/80">${d.receiptIncome.length} αποδείξεις${d.partialCount > 0 ? ` (${d.partialCount} μερικές)` : ''}</p>
+          </div>
+          <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-3">
+            <p class="text-[11px] font-semibold text-rose-900">Έξοδα με Τιμολόγιο (${d.year})</p>
+            <p class="text-xl font-extrabold text-rose-700 mt-0.5">${fmtEur(d.totalExpenseInvoice)}</p>
+            <p class="text-[10px] text-rose-800/80">${d.invoicedExpenses.length} τιμολόγια</p>
+          </div>
+          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+            <p class="text-[11px] font-semibold text-slate-700">Φορολογητέα Διαφορά</p>
+            <p class="text-xl font-extrabold ${d.netTaxableDiff >= 0 ? 'text-slate-900' : 'text-rose-700'} mt-0.5">${d.netTaxableDiff >= 0 ? '+' : ''}${fmtEur(d.netTaxableDiff)}</p>
+            <p class="text-[10px] text-slate-500">Έσοδα με απόδ. − Έξοδα με τιμ.</p>
+          </div>
+          <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3">
+            <p class="text-[11px] font-semibold text-amber-900">Εκτιμώμενος Φόρος (22%)</p>
+            <p class="text-xl font-extrabold text-amber-700 mt-0.5">${fmtEur(d.estTax)}</p>
+            <p class="text-[10px] text-amber-800/80">max(0, Διαφορά) × 22%</p>
+          </div>
+        </div>
+
+        ${monthlySection}
+        ${incomeSection}
+        ${expensesSection}
+      `;
+    }
+
+    function exportAccountantYearExcel(yearStr) {
+      if (typeof XLSX === 'undefined') { alert('Η βιβλιοθήκη Excel δεν φορτώθηκε ακόμα.'); return; }
+      const d = computeAccountantYearData(yearStr || accountantReportState.year);
+      const wb = XLSX.utils.book_new();
+
+      const summaryRows = [
+        { 'Περιγραφή': 'Ημερολογιακό Έτος', 'Τιμή': `${d.year} (01/01/${d.year} – 31/12/${d.year})` },
+        { 'Περιγραφή': 'Πλήθος Εσόδων με Απόδειξη', 'Τιμή': d.receiptIncome.length },
+        { 'Περιγραφή': 'Εκ των οποίων Μερικές Αποδείξεις', 'Τιμή': d.partialCount },
+        { 'Περιγραφή': 'Σύνολο Εσόδων με Απόδειξη (€)', 'Τιμή': d.totalIncomeReceipt },
+        { 'Περιγραφή': 'Πλήθος Εξόδων με Τιμολόγιο', 'Τιμή': d.invoicedExpenses.length },
+        { 'Περιγραφή': 'Σύνολο Εξόδων με Τιμολόγιο (€)', 'Τιμή': d.totalExpenseInvoice },
+        { 'Περιγραφή': 'Φορολογητέα Διαφορά (Έσοδα − Έξοδα) (€)', 'Τιμή': d.netTaxableDiff },
+        { 'Περιγραφή': 'Εκτιμώμενος Φόρος 22% (€)', 'Τιμή': d.estTax }
+      ];
+
+      const monthlyRows = d.monthly.map(m => ({
+        'Μήνας': `${m.monthName} ${d.year}`,
+        'Πλήθος Αποδείξεων': m.receiptCount,
+        'Έσοδα με Απόδειξη (€)': m.incomeReceipt,
+        'Πλήθος Τιμολογίων': m.invoiceCount,
+        'Έξοδα με Τιμολόγιο (€)': m.expenseInvoice,
+        'Διαφορά (€)': m.diff
+      }));
+      monthlyRows.push({
+        'Μήνας': `ΣΥΝΟΛΟ ${d.year}`,
+        'Πλήθος Αποδείξεων': d.receiptIncome.length,
+        'Έσοδα με Απόδειξη (€)': d.totalIncomeReceipt,
+        'Πλήθος Τιμολογίων': d.invoicedExpenses.length,
+        'Έξοδα με Τιμολόγιο (€)': d.totalExpenseInvoice,
+        'Διαφορά (€)': d.netTaxableDiff
+      });
+
+      const incomeSheetRows = d.receiptIncome.map((r, i) => ({
+        'Α/Α': i + 1,
+        'Ημερομηνία': r.dateGr,
+        'Φοιτητής / Περιγραφή': r.payerName,
+        'Διεύθυνση': r.address,
+        'Είδος Απόδειξης': r.isPartial ? 'ΜΕΡΙΚΗ' : 'ΠΛΗΡΗΣ',
+        'Ποσό Απόδειξης (€)': r.receiptAmount,
+        'Συνολική Είσπραξη (€)': r.totalAmount,
+        'Σημειώσεις': r.notes,
+        'Αρχείο Απόδειξης': r.receiptUrl
+      }));
+
+      const expenseSheetRows = d.invoicedExpenses.map((e, i) => ({
+        'Α/Α': i + 1,
+        'Ημερομηνία': e.dateGr,
+        'Κατηγορία Εξόδου': e.category,
+        'Περιγραφή / Σημειώσεις': e.notes,
+        'Ποσό Τιμολογίου (€)': e.amount
+      }));
+
+      const addStyledSheet = (rows, name, addFilter = false) => {
+        const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ 'Μήνυμα': 'Χωρίς εγγραφές' }]);
+        if (rows.length) {
+          const keys = Object.keys(rows[0]);
+          ws['!cols'] = keys.map(k => ({
+            wch: Math.min(45, Math.max(k.length + 4, ...rows.map(r => String(r[k] ?? '').length + 2)))
+          }));
+          if (addFilter) {
+            ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: rows.length, c: keys.length - 1 } }) };
+          }
+        }
+        XLSX.utils.book_append_sheet(wb, ws, name);
+      };
+
+      addStyledSheet(summaryRows, `Σύνοψη ${d.year}`, false);
+      addStyledSheet(monthlyRows, 'Ανά Μήνα', false);
+      addStyledSheet(incomeSheetRows, 'Έσοδα με Απόδειξη', true);
+      addStyledSheet(expenseSheetRows, 'Έξοδα με Τιμολόγιο', true);
+
+      XLSX.writeFile(wb, `PROOSI_Logistria_${d.year}.xlsx`);
+      showToast(`Το Excel για τη λογίστρια (${d.year}) κατέβηκε!`);
     }
 
 checkSession();
